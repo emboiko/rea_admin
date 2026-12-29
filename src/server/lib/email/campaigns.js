@@ -125,6 +125,7 @@ export const getAnnualStatus = async (yearValue) => {
     feeSchedule,
     emailSentAt,
     smtpConfigured: emailAdapter.isConfigured(),
+    isEmailLimited: emailAdapter.isLimited(),
   };
 };
 

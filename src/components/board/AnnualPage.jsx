@@ -268,6 +268,12 @@ const AnnualForm = ({
           and how to pay.
         </Typography>
         {renderEmail()}
+        {status.smtpConfigured && status.isEmailLimited ? (
+          <Typography color="text.secondary">
+            This site only emails approved addresses, so other houses are left
+            out.
+          </Typography>
+        ) : null}
         <ButtonRow>
           <Button component={NextLink} href="/board/bills" variant="contained">
             Print the letters

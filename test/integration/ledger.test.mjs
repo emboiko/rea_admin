@@ -244,7 +244,8 @@ test('ledger', async (t) => {
   });
 
   await t.test('annual run: generate, undo, generate again, email once', async () => {
-    const mailed = await addHouse({ billingEmail: `house-${RUN}@example.com` });
+    const mailed = await addHouse({ billingEmail: 'house@example.com' });
+    await addHouse({ billingEmail: 'unlisted@example.com' });
     const status = (await board('GET', '/api/annual')).data;
     const year = status.years.at(-1);
     assert.equal((await board('POST', '/api/annual/schedule', { year: year + 1, amount: '70' })).status, 400);
@@ -258,8 +259,9 @@ test('ledger', async (t) => {
     assert.equal(await owed(mailed), 7000);
     const sends = await Promise.all([1, 2].map(() => board('POST', '/api/annual/email', { year })));
     assert.ok(sends.some((result) => result.status === 200), JSON.stringify(sends));
-    const letters = (await mails()).filter((mail) => mail.includes(`To: house-${RUN}@example.com`));
+    const letters = (await mails()).filter((mail) => mail.includes('To: house@example.com'));
     assert.equal(letters.length, 1);
+    assert.ok(!(await mails()).some((mail) => mail.includes('unlisted@example.com')));
     await pay(mailed, { amount: '1' });
     assert.equal((await board('POST', '/api/annual/undo', { year, confirmationYear: year, reason: 'No' })).status, 409);
   });
@@ -267,7 +269,7 @@ test('ledger', async (t) => {
   await t.test('password reset works once and signs out old devices', async () => {
     const id = await addHouse();
     const resident = await openStatement(id);
-    const email = `resident-${RUN}@example.com`;
+    const email = 'resident@example.com';
     assert.equal((await resident('POST', '/api/statements/account', { email, password: 'first password' })).status, 200);
     const known = await makeClient()('POST', '/api/password-reset', { email });
     const unknown = await makeClient()('POST', '/api/password-reset', { email: `nobody-${RUN}@example.com` });

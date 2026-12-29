@@ -1,16 +1,30 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { mayEmail, parseEmailAllowlist } from './emailAllowlist.js';
+import { isTestStripeKey, mayEmail, parseEmailAllowlist } from './emailAllowlist.js';
 
 describe('email allowlist', () => {
-  it('allows everyone only when no list is set', () => {
-    assert.equal(mayEmail(parseEmailAllowlist(''), 'a@example.com'), true);
-    assert.equal(mayEmail(parseEmailAllowlist(undefined), 'a@example.com'), true);
+  it('allows everyone on a real site with no list', () => {
+    assert.equal(mayEmail(parseEmailAllowlist(''), false, 'a@example.com'), true);
+    assert.equal(mayEmail(parseEmailAllowlist(undefined), false, 'a@example.com'), true);
+  });
+
+  it('allows nobody on a test site with no list', () => {
+    assert.equal(mayEmail(parseEmailAllowlist(''), true, 'a@example.com'), false);
+    assert.equal(mayEmail(parseEmailAllowlist(' , '), true, 'a@example.com'), false);
   });
 
   it('allows only listed addresses, whatever the case', () => {
     const allowlist = parseEmailAllowlist(' Mal@example.com, ed@example.com ');
-    assert.equal(mayEmail(allowlist, 'mal@Example.com'), true);
-    assert.equal(mayEmail(allowlist, 'neighbor@example.com'), false);
+    for (const isTestSite of [true, false]) {
+      assert.equal(mayEmail(allowlist, isTestSite, 'mal@Example.com'), true);
+      assert.equal(mayEmail(allowlist, isTestSite, 'neighbor@example.com'), false);
+    }
+  });
+
+  it('knows a test site by its Stripe key', () => {
+    assert.equal(isTestStripeKey('sk_test_abc'), true);
+    assert.equal(isTestStripeKey(' rk_test_abc'), true);
+    assert.equal(isTestStripeKey('sk_live_abc'), false);
+    assert.equal(isTestStripeKey(undefined), false);
   });
 });
