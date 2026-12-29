@@ -13,6 +13,7 @@ import { useMembers } from "@/client/state/useMembers"
 import { BoardGate } from "@/components/board/BoardGate"
 import {
   ButtonRow,
+  ConfirmDialog,
   ErrorAlert,
   FormHint,
   FormStack,
@@ -109,6 +110,31 @@ const matchesMemberSearch = (member, query) => {
   return haystack.toLowerCase().includes(query)
 }
 
+const accountActionCopy = (actionName, email) => {
+  if (actionName === "promote") {
+    return {
+      title: "Promote to the board?",
+      body: `${email} will be able to see every house, record payments, and generate dues.`,
+      confirmLabel: "Promote",
+    }
+  }
+  if (actionName === "demote") {
+    return {
+      title: "Remove from the board?",
+      body: `${email} will only be able to see their own house. Their office label is cleared.`,
+      confirmLabel: "Demote",
+    }
+  }
+  if (actionName === "archive") {
+    return {
+      title: "Archive this login?",
+      body: `${email} will no longer be able to sign in. You can restore it from the Archived list.`,
+      confirmLabel: "Archive login",
+    }
+  }
+  return { title: "", body: "", confirmLabel: "" }
+}
+
 const AccountsPanel = ({
   members,
   archivedMembers,
@@ -121,6 +147,8 @@ const AccountsPanel = ({
   const [accountView, setAccountView] = useState("active")
   const [memberSearch, setMemberSearch] = useState("")
   const [selectedMemberId, setSelectedMemberId] = useState("")
+  const [pendingAction, setPendingAction] = useState("")
+  const [isBusy, setIsBusy] = useState(false)
 
   let roster = members
   let heading = "Accounts"
@@ -199,6 +227,37 @@ const AccountsPanel = ({
     }
   }
 
+  const handleConfirm = async () => {
+    setIsBusy(true)
+    if (pendingAction === "promote") {
+      await handlePromote()
+    }
+    if (pendingAction === "demote") {
+      await handleDemote()
+    }
+    if (pendingAction === "archive") {
+      await handleArchive()
+    }
+    setIsBusy(false)
+    setPendingAction("")
+  }
+
+  const renderConfirm = () => {
+    const email = selectedMember ? selectedMember.email : ""
+    const copy = accountActionCopy(pendingAction, email)
+    return (
+      <ConfirmDialog
+        open={Boolean(pendingAction)}
+        title={copy.title}
+        body={copy.body}
+        confirmLabel={copy.confirmLabel}
+        isBusy={isBusy}
+        onConfirm={handleConfirm}
+        onCancel={() => setPendingAction("")}
+      />
+    )
+  }
+
   const renderIntro = () => {
     if (accountView !== "archived" || archivedMembers.length === 0) {
       return null
@@ -256,12 +315,16 @@ const AccountsPanel = ({
       <>
         <Button
           variant="contained"
-          onClick={handlePromote}
+          onClick={() => setPendingAction("promote")}
           disabled={!canPromote}
         >
           Promote to board
         </Button>
-        <Button variant="outlined" onClick={handleDemote} disabled={!canDemote}>
+        <Button
+          variant="outlined"
+          onClick={() => setPendingAction("demote")}
+          disabled={!canDemote}
+        >
           Demote to resident
         </Button>
       </>
@@ -288,7 +351,7 @@ const AccountsPanel = ({
         <Button
           variant="outlined"
           color="warning"
-          onClick={handleArchive}
+          onClick={() => setPendingAction("archive")}
           disabled={!canArchive}
         >
           Archive login
@@ -325,6 +388,7 @@ const AccountsPanel = ({
       />
       {renderMemberList()}
       {renderActions()}
+      {renderConfirm()}
     </MemberPanel>
   )
 }

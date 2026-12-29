@@ -10,6 +10,7 @@ import { useAnnual } from "@/client/state/useAnnual"
 import { BoardGate } from "@/components/board/BoardGate"
 import {
   ButtonRow,
+  ConfirmDialog,
   ErrorAlert,
   FormHint,
   FormStack,
@@ -40,6 +41,8 @@ const AnnualForm = ({
   }
   const [amount, setAmount] = useState(startingAmount)
   const [confirmationYear, setConfirmationYear] = useState("")
+  const [isBusy, setIsBusy] = useState(false)
+  const [isEmailConfirmOpen, setIsEmailConfirmOpen] = useState(false)
 
   const schedule = status ? status.feeSchedule : null
   let isLocked = false
@@ -53,6 +56,32 @@ const AnnualForm = ({
   let canGenerate = false
   if (canEditAmount && schedule) {
     canGenerate = true
+  }
+
+  const handleSaveAmount = async (event) => {
+    event.preventDefault()
+    setIsBusy(true)
+    await saveAmount(amount)
+    setIsBusy(false)
+  }
+
+  const handleGenerate = async (event) => {
+    event.preventDefault()
+    setIsBusy(true)
+    await generate(Number(confirmationYear))
+    setIsBusy(false)
+  }
+
+  const handleSendEmail = async () => {
+    setIsBusy(true)
+    await sendEmail()
+    setIsBusy(false)
+    setIsEmailConfirmOpen(false)
+  }
+
+  let generateLabel = "Generate dues"
+  if (canGenerate) {
+    generateLabel = `Generate ${formatCents(schedule.amountCents)} dues for every house`
   }
 
   const renderYear = () => {
@@ -117,7 +146,11 @@ const AnnualForm = ({
       emailIsReady = true
     }
     return (
-      <Button variant="contained" onClick={sendEmail} disabled={!emailIsReady}>
+      <Button
+        variant="contained"
+        onClick={() => setIsEmailConfirmOpen(true)}
+        disabled={!emailIsReady || isBusy}
+      >
         Send annual email
       </Button>
     )
@@ -131,10 +164,7 @@ const AnnualForm = ({
       <NoticeAlert message={notice} />
       {renderStatus()}
       <FormStack
-        onSubmit={(event) => {
-          event.preventDefault()
-          saveAmount(amount)
-        }}
+        onSubmit={handleSaveAmount}
       >
         <TextField
           label="Annual amount"
@@ -143,15 +173,12 @@ const AnnualForm = ({
           placeholder="120.25"
           disabled={!canEditAmount}
         />
-        <Button type="submit" variant="outlined" disabled={!canEditAmount}>
+        <Button type="submit" variant="outlined" disabled={!canEditAmount || isBusy}>
           Save amount
         </Button>
       </FormStack>
       <FormStack
-        onSubmit={(event) => {
-          event.preventDefault()
-          generate(Number(confirmationYear))
-        }}
+        onSubmit={handleGenerate}
       >
         <Typography>
           Generate one dues record for every active house, including houses with
@@ -166,8 +193,8 @@ const AnnualForm = ({
           onChange={(event) => setConfirmationYear(event.target.value)}
           disabled={!canGenerate}
         />
-        <Button type="submit" variant="contained" disabled={!canGenerate}>
-          Generate dues
+        <Button type="submit" variant="contained" disabled={!canGenerate || isBusy}>
+          {generateLabel}
         </Button>
       </FormStack>
       <ButtonRow>
@@ -176,6 +203,15 @@ const AnnualForm = ({
           Open the bill stack
         </Button>
       </ButtonRow>
+      <ConfirmDialog
+        open={isEmailConfirmOpen}
+        title="Send the annual email?"
+        body="This emails every house that has a billing email. It can only be sent once for the year."
+        confirmLabel="Send to every house"
+        isBusy={isBusy}
+        onConfirm={handleSendEmail}
+        onCancel={() => setIsEmailConfirmOpen(false)}
+      />
       <FormHint component="div">
         <Typography variant="subtitle2" component="h2">
           How amounts work

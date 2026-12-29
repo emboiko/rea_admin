@@ -19,6 +19,16 @@ const CheckoutPanel = styled('div')(({ theme }) => ({
   marginTop: theme.spacing(1),
 }));
 
+const methodLabel = (method) => {
+  if (method === 'stripe') {
+    return 'online';
+  }
+  if (method === 'other') {
+    return 'other';
+  }
+  return `by ${method}`;
+};
+
 const formatWhen = (iso) => {
   if (!iso) {
     return 'Date not recorded';
@@ -55,10 +65,17 @@ export const StatementDetails = ({ statement, onPay, isPaying }) => {
     if (statement.openFees.length === 0) {
       return null;
     }
+    if (statement.clearingCents > 0) {
+      return (
+        <Typography>
+          A payment of {formatCents(statement.clearingCents)} is still clearing. You do not need to pay again.
+        </Typography>
+      );
+    }
     if (!statement.stripeConfigured || !stripePromise) {
       return (
         <Typography>
-          Card payments are not configured yet. A check can still be recorded by the board.
+          Online payment is not available yet. You can still pay the board by check.
         </Typography>
       );
     }
@@ -93,7 +110,7 @@ export const StatementDetails = ({ statement, onPay, isPaying }) => {
       <ul>
         {statement.payments.map((payment) => (
           <li key={payment.id}>
-            {formatWhen(payment.paidAt)} — {formatCents(payment.amountCents)} by {payment.method}
+            {formatWhen(payment.paidAt)} — {formatCents(payment.amountCents)} {methodLabel(payment.method)}
           </li>
         ))}
       </ul>

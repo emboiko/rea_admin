@@ -25,6 +25,7 @@ Fill in `.env.local`:
 | `STRIPE_WEBHOOK_SECRET`              | Signing secret for `POST /api/stripe/webhook`. A card payment is recorded only after this webhook verifies.                                                                                                         |
 | `SMTP_URL`                           | SMTP connection URL for nodemailer. Leave empty to keep email off.                                                                                                                                                  |
 | `MAIL_FROM`                          | From address. Required together with `SMTP_URL`.                                                                                                                                                                    |
+| `ASSOCIATION_TIME_ZONE`              | Optional, `America/New_York` by default. Decides when the current dues year turns over, because hosts usually run in UTC. |
 | `BOOTSTRAP_PRESIDENT_EMAIL`          | First president. Used once.                                                                                                                                                                                         |
 | `BOOTSTRAP_PRESIDENT_PASSWORD`       | At least 10 characters. Remove it after the script succeeds.                                                                                                                                                        |
 
@@ -46,7 +47,7 @@ npm start
 
 The app runs on the Node.js runtime, which is the Next.js default for these routes. Mongoose and Stripe stay off the Edge runtime. The app does not call Vercel-only APIs.
 
-On Vercel, set the environment variables above and point Stripe's webhook at `https://<your-domain>/api/stripe/webhook` for `checkout.session.completed`.
+On Vercel, set the environment variables above and point Stripe's webhook at `https://<your-domain>/api/stripe/webhook` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, and `checkout.session.async_payment_failed`. Without the last two, a bank (ACH) payment stays pending forever.
 
 Anywhere else:
 
@@ -100,7 +101,7 @@ The annual dues screen is the current calendar year only. The fee schedule is th
 
 Manual check, cash, and other payments are applied oldest-year first, in the same allocator card payments use.
 
-The statement page embeds a Stripe Checkout form for the full open balance. Opening that form does not write a payment. A payment row is created when Stripe reports that the form was submitted. If the charge is still processing, the row stays pending. When the charge is paid, the webhook checks the signature, the amount, and that those dues are still open, then marks the payment succeeded. Stripe returns the payer to the receipt page, which uses a one-time secret, not the house pay token.
+The statement page embeds a Stripe Checkout form for the full open balance. Opening that form does not write a payment. A payment row is created when Stripe reports that the form was submitted. If the charge is still processing, the row stays pending. When the charge is paid, the webhook checks the signature, marks the payment succeeded, and applies it to the oldest open dues. Money that Stripe collected is always recorded: if the house owes less than was paid (two people paid at once, or a check was recorded meanwhile), the extra is stored as `unappliedCents` and the house screen tells the board to refund it. While a payment is pending, the house cannot start another. Stripe returns the payer to the receipt page, which uses a one-time secret, not the house pay token.
 
 ## Dependencies
 

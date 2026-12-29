@@ -38,8 +38,10 @@ export const useHousehold = (householdId) => {
       if (successNotice) {
         setNotice(successNotice);
       }
+      return true;
     } catch (error) {
       setErrorMessage(error.message);
+      return false;
     }
   };
 

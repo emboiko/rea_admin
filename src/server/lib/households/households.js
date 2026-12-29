@@ -2,6 +2,7 @@ import { Household } from '@/server/models/Household';
 import { User } from '@/server/models/User';
 import { HttpError } from '@/server/lib/http';
 import { requireLedgerAccess } from '@/server/lib/auth/guards';
+import { emailAdapter } from '@/server/services/email/emailAdapter';
 import { createPayToken } from '@/server/lib/tokens';
 import { getAppUrl } from '@/server/lib/appUrl';
 import { buildAddressKey, formatMailingAddress } from '@/shared/address';
@@ -37,6 +38,7 @@ export const toPublicPayment = (payment, includeInternal) => {
     status: payment.status,
     paidAt: payment.paidAt ? new Date(payment.paidAt).toISOString() : null,
     failureReason: payment.failureReason || '',
+    unappliedCents: payment.unappliedCents || 0,
   };
   if (includeInternal) {
     record.checkNumber = payment.checkNumber || '';
@@ -182,6 +184,7 @@ export const getHouseholdDetail = async (householdId) => {
     payUrl: `${getAppUrl()}/pay/${household.payToken}`,
     summary: summarizeHousehold(household._id, assessments, payments),
     login,
+    emailConfigured: emailAdapter.isConfigured(),
     assessments: describedAssessments,
     payments: listedPayments
       .map((payment) => toPublicPayment(payment, true))

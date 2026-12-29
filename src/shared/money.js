@@ -133,3 +133,18 @@ export const allocateOldestFirst = (openFees, paymentCents) => {
   }
   return allocations;
 };
+
+// For money that has already been collected. It is never refused: whatever the open dues cannot absorb comes back as unappliedCents.
+export const allocateCollected = (openFees, paymentCents) => {
+  assertCents(paymentCents);
+  const openCents = sumCents(openFees.map((openFee) => openFee.remainingCents));
+  let appliedCents = paymentCents;
+  if (appliedCents > openCents) {
+    appliedCents = openCents;
+  }
+  let allocations = [];
+  if (appliedCents > 0) {
+    allocations = allocateOldestFirst(openFees, appliedCents);
+  }
+  return { allocations, unappliedCents: subtractCents(paymentCents, appliedCents) };
+};

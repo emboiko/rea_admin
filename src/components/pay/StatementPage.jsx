@@ -12,7 +12,9 @@ import { StatementDetails } from '@/components/pay/StatementDetails';
 
 export const StatementPage = ({ payToken }) => {
   const { refreshSession } = useSession();
-  const { statement, isLoading, errorMessage, notice, pay, claimAccount, setErrorMessage } = useStatement(payToken);
+  const { statement, isLoading, errorMessage, notice, openCode, pay, claimAccount, setErrorMessage } = useStatement(payToken);
+  const [payCode, setPayCode] = useState('');
+  const [isOpening, setIsOpening] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordAgain, setPasswordAgain] = useState('');
@@ -24,6 +26,33 @@ export const StatementPage = ({ payToken }) => {
     const result = await pay();
     setIsPaying(false);
     return result;
+  };
+
+  const handleOpenCode = async (event) => {
+    event.preventDefault();
+    setIsOpening(true);
+    await openCode(payCode);
+    setIsOpening(false);
+  };
+
+  const renderCodeForm = () => {
+    return (
+      <FormStack onSubmit={handleOpenCode}>
+        <Typography variant="h4" component="h1">
+          Pay your dues
+        </Typography>
+        <Typography>
+          Type the code from your letter. It is three groups of four, like k7mp-q2n8-xrw4. Capitals and dashes do not matter.
+        </Typography>
+        <TextField label="Code from your letter" value={payCode} onChange={(event) => setPayCode(event.target.value)} autoComplete="off" required />
+        <Button type="submit" variant="contained" disabled={isOpening}>
+          See what I owe
+        </Button>
+        <Typography>
+          If you made a login, you can <NextLink href="/login">sign in</NextLink> instead. If you lost the letter, ask the board for a new one.
+        </Typography>
+      </FormStack>
+    );
   };
 
   const handleClaim = async (event) => {
@@ -75,7 +104,7 @@ export const StatementPage = ({ payToken }) => {
       return <LoadingState label="Opening the statement" />;
     }
     if (!statement) {
-      return null;
+      return renderCodeForm();
     }
     return (
       <>

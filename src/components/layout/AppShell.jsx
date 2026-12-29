@@ -12,7 +12,8 @@ import { ThemeModeToggle } from "@/components/theme/ThemeModeToggle"
 const NavRow = styled("div")(({ theme }) => ({
   display: "flex",
   alignItems: "center",
-  gap: theme.spacing(2),
+  gap: theme.spacing(1, 2),
+  padding: theme.spacing(1, 0),
   flexWrap: "wrap",
   width: "100%",
 }))

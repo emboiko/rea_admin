@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { billService } from '@/client/services/billService';
 
 export const useBills = () => {
-  const [bills, setBills] = useState([]);
+  const [bills, setBills] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
 

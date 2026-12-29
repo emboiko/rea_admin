@@ -1,7 +1,8 @@
 import { Assessment } from '@/server/models/Assessment';
+import { Household } from '@/server/models/Household';
 import { Payment } from '@/server/models/Payment';
 import { subtractCents, sumCents } from '@/shared/money';
-import { sessionOption } from '@/server/lib/withTransaction';
+import { applySession, sessionOption } from '@/server/lib/withTransaction';
 
 export const paidCentsForAssessment = (payments, assessmentId) => {
   const amounts = [];
@@ -72,13 +73,24 @@ export const openFeesFromAssessments = (assessments, payments) => {
   return openFees;
 };
 
-export const loadFinancialRecords = async (householdIds) => {
-  const assessments = await Assessment.find({
-    householdId: { $in: householdIds },
-  }).lean();
-  const payments = await Payment.find({
-    householdId: { $in: householdIds },
-  }).lean();
+// Two ledger writes for the same house inside transactions conflict here, so the second one retries and rereads the balance.
+export const lockHouseholdLedger = async (householdId, session) => {
+  await Household.updateOne(
+    { _id: householdId },
+    { $inc: { ledgerVersion: 1 } },
+    sessionOption(session),
+  );
+};
+
+export const loadFinancialRecords = async (householdIds, session) => {
+  const assessments = await applySession(
+    Assessment.find({ householdId: { $in: householdIds } }),
+    session,
+  ).lean();
+  const payments = await applySession(
+    Payment.find({ householdId: { $in: householdIds } }),
+    session,
+  ).lean();
   const assessmentsByHousehold = new Map();
   const paymentsByHousehold = new Map();
   for (const householdId of householdIds) {
@@ -117,6 +129,13 @@ export const summarizeHousehold = (householdId, assessments, payments) => {
     openYears: years,
     householdId: String(householdId),
   };
+};
+
+export const loadOpenFees = async (householdId, session) => {
+  const records = await loadFinancialRecords([householdId], session);
+  const assessments = records.assessmentsByHousehold.get(String(householdId)) || [];
+  const payments = records.paymentsByHousehold.get(String(householdId)) || [];
+  return openFeesFromAssessments(assessments, payments);
 };
 
 export const allocationsMatchOpenFees = (allocations, openFees) => {

@@ -1,4 +1,5 @@
 import { HttpError } from '@/server/lib/http';
+import { calendarYearIn } from '@/shared/dates';
 import { MoneyError, parseDollarsToCents } from '@/shared/money';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -33,8 +34,9 @@ export const requireYear = (value) => {
   return year;
 };
 
+// Hosts usually run in UTC, which reaches the new year hours before the neighborhood does.
 export const currentCalendarYear = () => {
-  return new Date().getFullYear();
+  return calendarYearIn(new Date(), process.env.ASSOCIATION_TIME_ZONE || 'America/New_York');
 };
 
 export const requireCurrentYear = (value) => {

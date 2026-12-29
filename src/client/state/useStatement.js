@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { splitPayUrl } from "@/shared/payLink"
 import { statementService } from "@/client/services/statementService"
 
 export const useStatement = (initialPayToken) => {
@@ -24,13 +25,29 @@ export const useStatement = (initialPayToken) => {
           setStatement(current)
         }
       } catch (error) {
-        setErrorMessage(error.message)
+        // Arriving at /pay with no letter open is normal, and the page asks for the code.
+        const isFirstVisit = !initialPayToken && error.statusCode === 401
+        if (!isFirstVisit) {
+          setErrorMessage(error.message)
+        }
       } finally {
         setIsLoading(false)
       }
     }
     load()
   }, [initialPayToken])
+
+  const openCode = async (typedCode) => {
+    setErrorMessage("")
+    const payToken = splitPayUrl(typedCode).code || typedCode
+    try {
+      const opened = await statementService.openSession(payToken)
+      setStatement(opened)
+      window.history.replaceState({}, "", "/pay")
+    } catch (error) {
+      setErrorMessage(error.message)
+    }
+  }
 
   const pay = async () => {
     setErrorMessage("")
@@ -56,6 +73,7 @@ export const useStatement = (initialPayToken) => {
     isLoading,
     errorMessage,
     notice,
+    openCode,
     pay,
     claimAccount,
     setErrorMessage,

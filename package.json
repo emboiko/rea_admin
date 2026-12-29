@@ -11,7 +11,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test src/shared/money.test.js src/shared/payLink.test.js src/server/lib/tokens.test.js",
+    "test": "node --test src/shared/money.test.js src/shared/payLink.test.js src/shared/dates.test.js src/server/lib/tokens.test.js",
     "bootstrap:president": "node --env-file=.env.local scripts/bootstrapPresident.js"
   },
   "dependencies": {

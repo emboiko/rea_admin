@@ -164,7 +164,7 @@ export const resendHouseholdEmail = async (householdId) => {
   if (!emailAdapter.isConfigured()) {
     throw new HttpError(503, 'Email is not configured.');
   }
-  const year = new Date().getFullYear();
+  const year = currentCalendarYear();
   const household = await requireActiveHousehold(householdId);
   if (!household.billingEmail) {
     throw new HttpError(400, 'Add a billing email for this house first.');

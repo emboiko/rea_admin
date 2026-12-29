@@ -10,7 +10,7 @@ The letter is private. Anyone who has it can see that house's balance and pay it
 
 They can optionally create a login from that page so they can come back without the letter. Paying does not require the login. The site has no page where someone types an address to look up a neighbor.
 
-After a card payment, they get a receipt page. The board also sees the payment on the house.
+If they lose the link, the home page has a Pay your dues button where they can type the code. After an online payment, they get a receipt page. The board also sees the payment on the house.
 
 ## Who can do what
 
@@ -50,6 +50,8 @@ Card payments stay off until the association's card processor is connected. Chec
 ## Checks
 
 On the house screen, record the amount, check or cash, the check number, and the date. The amount cannot be more than what the house currently owes. It pays the oldest open year first.
+
+If an online payment comes in for more than the house owes, for example because two people in the house both paid, the payment is still recorded and the house screen shows how much to refund from Stripe.
 
 ## Who owes the most
 

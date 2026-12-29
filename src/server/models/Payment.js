@@ -31,6 +31,8 @@ const paymentSchema = new mongoose.Schema(
       required: true,
     },
     allocations: { type: [allocationSchema], default: [] },
+    unappliedCents: { type: Number, default: 0 },
+    requestId: { type: String },
     stripeCheckoutSessionId: { type: String },
     stripePaymentIntentId: { type: String },
     stripeEventId: { type: String },
@@ -44,6 +46,7 @@ const paymentSchema = new mongoose.Schema(
 );
 
 paymentSchema.index({ householdId: 1, paidAt: -1 });
+paymentSchema.index({ requestId: 1 }, { unique: true, sparse: true });
 paymentSchema.index({ stripeEventId: 1 }, { unique: true, sparse: true });
 paymentSchema.index({ receiptSecret: 1 }, { unique: true, sparse: true });
 paymentSchema.index({ stripeCheckoutSessionId: 1 }, { unique: true, sparse: true });

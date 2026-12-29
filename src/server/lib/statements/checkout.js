@@ -3,23 +3,15 @@ import { Payment } from '@/server/models/Payment';
 import { HttpError } from '@/server/lib/http';
 import { getAppUrl } from '@/server/lib/appUrl';
 import { createSecretToken } from '@/server/lib/tokens';
-import { sumCents } from '@/shared/money';
-import { allocateOldestFirst } from '@/shared/money';
+import { allocateCollected, sumCents } from '@/shared/money';
 import {
-  loadFinancialRecords,
+  loadOpenFees,
+  lockHouseholdLedger,
   markCoveredAssessments,
-  openFeesFromAssessments,
 } from '@/server/lib/ledger/balances';
 import { stripeAdapter } from '@/server/services/stripe/stripeAdapter';
 import { applySession, sessionOption, withTransaction } from '@/server/lib/withTransaction';
 import { toPublicHousehold } from '@/server/lib/households/households';
-
-const loadOpenFees = async (householdId) => {
-  const records = await loadFinancialRecords([householdId]);
-  const assessments = records.assessmentsByHousehold.get(String(householdId)) || [];
-  const payments = records.paymentsByHousehold.get(String(householdId)) || [];
-  return openFeesFromAssessments(assessments, payments);
-};
 
 export const startCheckout = async (householdId) => {
   if (!stripeAdapter.isConfigured()) {
@@ -28,6 +20,10 @@ export const startCheckout = async (householdId) => {
   const openFees = await loadOpenFees(householdId);
   if (openFees.length === 0) {
     throw new HttpError(400, 'Nothing is due right now.');
+  }
+  const clearing = await Payment.findOne({ householdId, status: 'pending' }).lean();
+  if (clearing) {
+    throw new HttpError(409, 'A payment for this house is still clearing.');
   }
   const amountCents = sumCents(openFees.map((fee) => fee.remainingCents));
   const receiptSecret = createSecretToken();
@@ -133,23 +129,19 @@ const applyCheckoutResult = async (event, nextStatus) => {
     }
     if (nextStatus === 'failed') {
       current.status = 'failed';
-      current.failureReason = 'The card payment did not go through.';
+      current.failureReason = 'The payment did not go through.';
       await current.save(sessionOption(dbSession));
       return;
     }
-    const openFees = await loadOpenFees(current.householdId);
-    const openTotal = sumCents(openFees.map((fee) => fee.remainingCents));
-    if (checkoutSession.amount_total !== openTotal) {
-      current.status = 'failed';
-      current.failureReason = 'The paid amount did not match the dues on the statement.';
-      await current.save(sessionOption(dbSession));
-      return;
-    }
-    const planned = allocateOldestFirst(openFees, openTotal);
-    current.allocations = planned.map((allocation) => ({
+    // The money has already been taken, so it is always recorded. Any extra is kept on the payment for the board to refund.
+    await lockHouseholdLedger(current.householdId, dbSession);
+    const openFees = await loadOpenFees(current.householdId, dbSession);
+    const planned = allocateCollected(openFees, current.amountCents);
+    current.allocations = planned.allocations.map((allocation) => ({
       assessmentId: allocation.id,
       amountCents: allocation.amountCents,
     }));
+    current.unappliedCents = planned.unappliedCents;
     current.status = 'succeeded';
     current.paidAt = new Date();
     await current.save(sessionOption(dbSession));
@@ -196,6 +188,7 @@ export const getReceipt = async (receiptSecret) => {
   return {
     status: payment.status,
     amountCents: payment.amountCents,
+    unappliedCents: payment.unappliedCents || 0,
     paidAt: payment.paidAt ? new Date(payment.paidAt).toISOString() : null,
     failureReason: payment.failureReason || '',
     household: householdView,

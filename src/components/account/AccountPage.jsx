@@ -39,7 +39,7 @@ export const AccountPage = () => {
 
   return (
     <PageMain>
-      <ErrorAlert message={errorMessage} />
+      {user ? <ErrorAlert message={errorMessage} /> : null}
       {renderBody()}
     </PageMain>
   );

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  allocateCollected,
   addCents,
   allocateOldestFirst,
   formatCents,
@@ -82,5 +83,36 @@ describe('allocateOldestFirst', () => {
   it('rejects a payment larger than the amount owed', () => {
     assert.throws(() => allocateOldestFirst([twentyNineteen], 10001), MoneyError);
     assert.throws(() => allocateOldestFirst([twentyNineteen], 0), MoneyError);
+  });
+});
+
+describe('allocateCollected', () => {
+  const openFees = [
+    { id: 'b', year: 2025, remainingCents: 10000 },
+    { id: 'a', year: 2024, remainingCents: 5000 },
+  ];
+
+  it('applies an exact payment in full', () => {
+    const result = allocateCollected(openFees, 15000);
+    assert.equal(result.unappliedCents, 0);
+    assert.deepEqual(result.allocations, [
+      { id: 'a', amountCents: 5000 },
+      { id: 'b', amountCents: 10000 },
+    ]);
+  });
+
+  it('keeps a short payment and reports the extra on a large one', () => {
+    assert.deepEqual(allocateCollected(openFees, 6000), {
+      allocations: [
+        { id: 'a', amountCents: 5000 },
+        { id: 'b', amountCents: 1000 },
+      ],
+      unappliedCents: 0,
+    });
+    assert.equal(allocateCollected(openFees, 16000).unappliedCents, 1000);
+  });
+
+  it('keeps a payment when nothing is owed', () => {
+    assert.deepEqual(allocateCollected([], 20000), { allocations: [], unappliedCents: 20000 });
   });
 });
