@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  allocateCollected,
   addCents,
   allocateOldestFirst,
+  applyReturnedChange,
   formatCents,
   formatCentsPlain,
   MoneyError,
@@ -82,5 +84,104 @@ describe('allocateOldestFirst', () => {
   it('rejects a payment larger than the amount owed', () => {
     assert.throws(() => allocateOldestFirst([twentyNineteen], 10001), MoneyError);
     assert.throws(() => allocateOldestFirst([twentyNineteen], 0), MoneyError);
+  });
+});
+
+describe('allocateCollected', () => {
+  const openFees = [
+    { id: 'b', year: 2025, remainingCents: 10000 },
+    { id: 'a', year: 2024, remainingCents: 5000 },
+  ];
+
+  it('applies an exact payment in full', () => {
+    const result = allocateCollected(openFees, 15000);
+    assert.equal(result.unappliedCents, 0);
+    assert.deepEqual(result.allocations, [
+      { id: 'a', amountCents: 5000 },
+      { id: 'b', amountCents: 10000 },
+    ]);
+  });
+
+  it('keeps a short payment and reports the extra on a large one', () => {
+    assert.deepEqual(allocateCollected(openFees, 6000), {
+      allocations: [
+        { id: 'a', amountCents: 5000 },
+        { id: 'b', amountCents: 1000 },
+      ],
+      unappliedCents: 0,
+    });
+    assert.equal(allocateCollected(openFees, 16000).unappliedCents, 1000);
+  });
+
+  it('keeps a payment when nothing is owed', () => {
+    assert.deepEqual(allocateCollected([], 20000), { allocations: [], unappliedCents: 20000 });
+  });
+});
+
+describe('applyReturnedChange', () => {
+  const paid = [
+    { id: 'a', amountCents: 5000 },
+    { id: 'b', amountCents: 10000 },
+  ];
+
+  it('takes a refund out of the unapplied part before any dues', () => {
+    const result = applyReturnedChange({
+      allocations: paid,
+      unappliedCents: 2000,
+      previousReturnedCents: 0,
+      returnedCents: 3000,
+      openFees: [],
+    });
+    assert.deepEqual(result, {
+      allocations: [
+        { id: 'a', amountCents: 5000 },
+        { id: 'b', amountCents: 9000 },
+      ],
+      unappliedCents: 0,
+    });
+  });
+
+  it('reopens everything when the bank takes it all back, and restores it when it returns', () => {
+    const gone = applyReturnedChange({
+      allocations: paid,
+      unappliedCents: 0,
+      previousReturnedCents: 0,
+      returnedCents: 15000,
+      openFees: [],
+    });
+    assert.deepEqual(gone, { allocations: [], unappliedCents: 0 });
+    const back = applyReturnedChange({
+      ...gone,
+      previousReturnedCents: 15000,
+      returnedCents: 0,
+      openFees: [
+        { id: 'a', year: 2024, remainingCents: 5000 },
+        { id: 'b', year: 2025, remainingCents: 10000 },
+      ],
+    });
+    assert.deepEqual(back, { allocations: paid, unappliedCents: 0 });
+  });
+
+  it('changes nothing when the same event arrives twice', () => {
+    const result = applyReturnedChange({
+      allocations: paid,
+      unappliedCents: 0,
+      previousReturnedCents: 3000,
+      returnedCents: 3000,
+      openFees: [],
+    });
+    assert.deepEqual(result, { allocations: paid, unappliedCents: 0 });
+  });
+
+  it('refuses to return more than was paid', () => {
+    assert.throws(() =>
+      applyReturnedChange({
+        allocations: paid,
+        unappliedCents: 0,
+        previousReturnedCents: 0,
+        returnedCents: 15001,
+        openFees: [],
+      }),
+    );
   });
 });

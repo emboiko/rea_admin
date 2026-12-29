@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Button from '@mui/material/Button';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from '@/client/state/SessionProvider';
 import { ErrorAlert, FormStack, PageMain } from '@/components/layout/PageFrame';
@@ -64,6 +65,9 @@ export const LoginPage = () => {
         <Button type="submit" variant="contained" disabled={isSubmitting}>
           Sign in
         </Button>
+        <Typography>
+          <NextLink href="/forgot-password">Forgot your password?</NextLink>
+        </Typography>
       </FormStack>
     </PageMain>
   );

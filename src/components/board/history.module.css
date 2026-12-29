@@ -1,0 +1,46 @@
+.sheet {
+  background: #ffffff;
+  color: #1a1a1a;
+  border: 1px solid #d5d5d5;
+  padding: 1.5rem;
+  overflow-x: auto;
+}
+
+.sheet h1 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.sheet h2 {
+  font-size: 1.1rem;
+}
+
+.sheet table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.sheet th,
+.sheet td {
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid #d5d5d5;
+  text-align: left;
+  vertical-align: top;
+}
+
+.sheet tr {
+  break-inside: avoid;
+}
+
+@media print {
+  .controls {
+    display: none !important;
+  }
+
+  .sheet {
+    border: none;
+    padding: 0;
+    overflow: visible;
+  }
+}

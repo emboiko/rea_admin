@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ledgerService } from '@/client/services/ledgerService';
 
 export const useLedger = () => {
-  const [rows, setRows] = useState([]);
+  const [rows, setRows] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
 

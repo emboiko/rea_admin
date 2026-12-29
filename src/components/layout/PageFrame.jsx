@@ -1,7 +1,13 @@
 'use client';
 
 import Alert from '@mui/material/Alert';
+import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
+import DialogTitle from '@mui/material/DialogTitle';
 import { styled } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
@@ -37,18 +43,25 @@ export const FormHint = styled(Typography)(({ theme }) => ({
   color: theme.vars.palette.text.secondary,
 }));
 
+// Sticks to the top of the window so a message is seen from a form further down the page.
+const PageAlert = styled(Alert)(({ theme }) => ({
+  position: 'sticky',
+  top: theme.spacing(1),
+  zIndex: 2,
+}));
+
 export const ErrorAlert = ({ message }) => {
   if (!message) {
     return null;
   }
-  return <Alert severity="error">{message}</Alert>;
+  return <PageAlert severity="error">{message}</PageAlert>;
 };
 
 export const NoticeAlert = ({ message }) => {
   if (!message) {
     return null;
   }
-  return <Alert severity="success">{message}</Alert>;
+  return <PageAlert severity="success">{message}</PageAlert>;
 };
 
 export const LoadingState = ({ label }) => {
@@ -57,5 +70,30 @@ export const LoadingState = ({ label }) => {
       <CircularProgress size={22} />
       <Typography>{label}</Typography>
     </ButtonRow>
+  );
+};
+
+export const ConfirmDialog = ({ open, title, body, confirmLabel, isBusy, isBlocked, children, onConfirm, onCancel }) => {
+  const handleClose = () => {
+    if (!isBusy) {
+      onCancel();
+    }
+  };
+  return (
+    <Dialog open={open} onClose={handleClose}>
+      <DialogTitle>{title}</DialogTitle>
+      <DialogContent>
+        <DialogContentText>{body}</DialogContentText>
+        {children}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={handleClose} disabled={isBusy}>
+          Cancel
+        </Button>
+        <Button variant="contained" color="warning" onClick={onConfirm} disabled={isBusy || isBlocked}>
+          {confirmLabel}
+        </Button>
+      </DialogActions>
+    </Dialog>
   );
 };

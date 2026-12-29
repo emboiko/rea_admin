@@ -2,14 +2,11 @@
 
 import { useEffect, useRef, useState } from "react"
 import Button from "@mui/material/Button"
-import Dialog from "@mui/material/Dialog"
-import DialogActions from "@mui/material/DialogActions"
-import DialogContent from "@mui/material/DialogContent"
-import DialogContentText from "@mui/material/DialogContentText"
-import DialogTitle from "@mui/material/DialogTitle"
 import MenuItem from "@mui/material/MenuItem"
 import TextField from "@mui/material/TextField"
 import Typography from "@mui/material/Typography"
+import NextLink from "next/link"
+import { useRouter } from "next/navigation"
 import { styled } from "@mui/material/styles"
 import { duesName } from "@/shared/duesLabel"
 import { formatCents } from "@/shared/money"
@@ -20,6 +17,7 @@ import { BillSheet } from "@/components/board/BillSheet"
 import { BoardGate } from "@/components/board/BoardGate"
 import styles from "@/components/board/printBills.module.css"
 import {
+  ConfirmDialog,
   ErrorAlert,
   FormHint,
   LoadingState,
@@ -178,6 +176,14 @@ const todayInputValue = () => {
   return `${now.getFullYear()}-${month}-${day}`
 }
 
+// Not crypto.randomUUID, which browsers only offer over https.
+const createRequestId = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
+    "",
+  )
+}
+
 const paymentMethodLabel = (method) => {
   if (method === "check") {
     return "Check"
@@ -189,7 +195,7 @@ const paymentMethodLabel = (method) => {
     return "Other"
   }
   if (method === "stripe") {
-    return "Card"
+    return "Online"
   }
   return method
 }
@@ -216,7 +222,52 @@ const mailActionCopy = (actionName) => {
       confirmLabel: "Resend email",
     }
   }
+  if (actionName === "remove-house") {
+    return {
+      title: "Remove this house?",
+      body: "Only for a house that was added by mistake. It disappears from the ledger and stops being billed. A house with payments or dues on record cannot be removed.",
+      confirmLabel: "Remove house",
+    }
+  }
+  if (actionName === "void-dues") {
+    return {
+      title: "Void these dues?",
+      body: "The house will no longer owe this charge. It stays in the list, marked void, with your name and reason.",
+      confirmLabel: "Void dues",
+    }
+  }
+  if (actionName === "void-payment") {
+    return {
+      title: "Cancel this payment?",
+      body: "Use this when a payment was entered by mistake or a check bounced. The dues it covered will be owed again. The payment stays in the list, marked cancelled, with your name and reason.",
+      confirmLabel: "Cancel payment",
+    }
+  }
   return null
+}
+
+const paymentStatusLabel = (payment) => {
+  if (payment.status === "voided") {
+    return "Cancelled"
+  }
+  if (payment.status === "succeeded") {
+    if (payment.refundedCents + payment.disputedCents >= payment.amountCents) {
+      return "Returned"
+    }
+    return "Received"
+  }
+  return payment.status
+}
+
+const correctionText = (record) => {
+  let text = `Cancelled ${new Date(record.voidedAt).toLocaleDateString()}`
+  if (record.voidedBy) {
+    text = `${text} by ${record.voidedBy}`
+  }
+  if (record.voidReason) {
+    text = `${text}: ${record.voidReason}`
+  }
+  return text
 }
 
 const formatWhen = (iso, status) => {
@@ -236,6 +287,7 @@ const HouseholdForm = ({
   errorMessage,
   notice,
 }) => {
+  const router = useRouter()
   const [streetAddress, setStreetAddress] = useState(
     detail.household.streetAddress,
   )
@@ -254,6 +306,12 @@ const HouseholdForm = ({
   const [paymentMethod, setPaymentMethod] = useState("check")
   const [checkNumber, setCheckNumber] = useState("")
   const [paidOn, setPaidOn] = useState(todayInputValue)
+  const [paymentRequestId, setPaymentRequestId] = useState(() =>
+    createRequestId(),
+  )
+  const [voidRecordId, setVoidRecordId] = useState("")
+  const [voidReason, setVoidReason] = useState("")
+  const [isSaving, setIsSaving] = useState(false)
   const [pendingAction, setPendingAction] = useState("")
   const [isConfirming, setIsConfirming] = useState(false)
   const [printBill, setPrintBill] = useState(null)
@@ -303,21 +361,27 @@ const HouseholdForm = ({
 
   const handleDetails = async (event) => {
     event.preventDefault()
+    setIsSaving(true)
     await actions.saveDetails({
       streetAddress,
       lotNumber,
       occupantName,
       billingEmail,
     })
+    setIsSaving(false)
   }
 
   const handleAssessment = async (event) => {
     event.preventDefault()
-    await actions.addAssessment({
+    setIsSaving(true)
+    const wasAdded = await actions.addAssessment({
       year: Number(assessmentYear),
       amount: assessmentAmount,
     })
-    setAssessmentAmount("")
+    setIsSaving(false)
+    if (wasAdded) {
+      setAssessmentAmount("")
+    }
   }
 
   const handlePayment = async (event) => {
@@ -326,14 +390,26 @@ const HouseholdForm = ({
     if (paymentMethod === "check") {
       submittedCheckNumber = checkNumber
     }
-    await actions.recordPayment({
+    setIsSaving(true)
+    const wasRecorded = await actions.recordPayment({
       amount: paymentAmount,
       method: paymentMethod,
       checkNumber: submittedCheckNumber,
       paidOn,
+      requestId: paymentRequestId,
     })
-    setPaymentAmount("")
-    setCheckNumber("")
+    setIsSaving(false)
+    if (wasRecorded) {
+      setPaymentAmount("")
+      setCheckNumber("")
+      setPaymentRequestId(createRequestId())
+    }
+  }
+
+  const startVoid = (actionName, recordId) => {
+    setVoidRecordId(recordId)
+    setVoidReason("")
+    setPendingAction(actionName)
   }
 
   const renderVoid = (assessment) => {
@@ -346,7 +422,9 @@ const HouseholdForm = ({
     return (
       <Button
         size="small"
-        onClick={() => actions.voidAssessment(assessment.id)}
+        onClick={() => {
+          startVoid("void-dues", assessment.id)
+        }}
       >
         Void
       </Button>
@@ -434,6 +512,9 @@ const HouseholdForm = ({
               <span>Billed {formatCents(assessment.amountCents)}</span>
               <span>Remaining {formatCents(assessment.remainingCents)}</span>
             </LedgerDetails>
+            {assessment.voidedAt ? (
+              <span>{correctionText(assessment)}</span>
+            ) : null}
             {renderVoid(assessment)}
           </LedgerItem>
         ))}
@@ -448,6 +529,53 @@ const HouseholdForm = ({
     return <span>No. {payment.checkNumber}</span>
   }
 
+  const renderPaymentReturned = (payment) => {
+    return (
+      <>
+        {payment.refundedCents > 0 ? (
+          <span>{formatCents(payment.refundedCents)} was refunded.</span>
+        ) : null}
+        {payment.disputedCents > 0 ? (
+          <span>
+            {formatCents(payment.disputedCents)} was taken back by the payer&apos;s
+            bank. The dues are owed again.
+          </span>
+        ) : null}
+        {payment.voidedAt ? <span>{correctionText(payment)}</span> : null}
+      </>
+    )
+  }
+
+  const renderCancelPayment = (payment) => {
+    if (payment.method === "stripe" || payment.status !== "succeeded") {
+      return null
+    }
+    return (
+      <Button
+        size="small"
+        onClick={() => startVoid("void-payment", payment.id)}
+      >
+        Cancel payment
+      </Button>
+    )
+  }
+
+  const renderPaymentProblem = (payment) => {
+    if (payment.unappliedCents > 0) {
+      return (
+        <FormHint variant="body2" component="p">
+          {formatCents(payment.unappliedCents)} of this was more than the house
+          owed. The association has the money. Refund it from the Stripe
+          dashboard.
+        </FormHint>
+      )
+    }
+    if (payment.failureReason) {
+      return <span>{payment.failureReason}</span>
+    }
+    return null
+  }
+
   const renderPayments = () => {
     if (detail.payments.length === 0) {
       return <Typography>No payments recorded yet.</Typography>
@@ -458,24 +586,23 @@ const HouseholdForm = ({
           <LedgerItem key={payment.id}>
             <LedgerHeading>
               <LedgerTitle>{formatCents(payment.amountCents)}</LedgerTitle>
-              <LedgerStatus>{payment.status}</LedgerStatus>
+              <LedgerStatus>{paymentStatusLabel(payment)}</LedgerStatus>
             </LedgerHeading>
             <span>{paymentMethodLabel(payment.method)}</span>
             <LedgerDetails>
               <span>{formatWhen(payment.paidAt, payment.status)}</span>
               {renderCheckNumber(payment)}
             </LedgerDetails>
+            {payment.recordedBy ? (
+              <LedgerDetails>Recorded by {payment.recordedBy}</LedgerDetails>
+            ) : null}
+            {renderPaymentReturned(payment)}
+            {renderPaymentProblem(payment)}
+            {renderCancelPayment(payment)}
           </LedgerItem>
         ))}
       </RecordList>
     )
-  }
-
-  const closePendingAction = () => {
-    if (isConfirming) {
-      return
-    }
-    setPendingAction("")
   }
 
   const confirmPendingAction = async () => {
@@ -490,8 +617,42 @@ const HouseholdForm = ({
     if (actionName === "resend-email") {
       await actions.resendEmail()
     }
+    if (actionName === "remove-house") {
+      const wasRemoved = await actions.removeHouse()
+      if (wasRemoved) {
+        router.push("/board")
+        return
+      }
+    }
+    if (actionName === "void-dues") {
+      await actions.voidAssessment(voidRecordId, voidReason)
+    }
+    if (actionName === "void-payment") {
+      await actions.voidPayment(voidRecordId, voidReason)
+    }
     setIsConfirming(false)
     setPendingAction("")
+  }
+
+  const needsReason =
+    pendingAction === "void-dues" || pendingAction === "void-payment"
+
+  const renderReasonField = () => {
+    if (!needsReason) {
+      return null
+    }
+    return (
+      <TextField
+        label="Reason"
+        value={voidReason}
+        onChange={(event) => setVoidReason(event.target.value)}
+        margin="normal"
+        slotProps={{ htmlInput: { maxLength: 200 } }}
+        autoFocus
+        required
+        fullWidth
+      />
+    )
   }
 
   const renderMailConfirm = () => {
@@ -505,25 +666,18 @@ const HouseholdForm = ({
       confirmLabel = copy.confirmLabel
     }
     return (
-      <Dialog open={Boolean(copy)} onClose={closePendingAction}>
-        <DialogTitle>{title}</DialogTitle>
-        <DialogContent>
-          <DialogContentText>{body}</DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={closePendingAction} disabled={isConfirming}>
-            Cancel
-          </Button>
-          <Button
-            variant="contained"
-            color="warning"
-            onClick={confirmPendingAction}
-            disabled={isConfirming}
-          >
-            {confirmLabel}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <ConfirmDialog
+        open={Boolean(copy)}
+        title={title}
+        body={body}
+        confirmLabel={confirmLabel}
+        isBusy={isConfirming}
+        isBlocked={needsReason && !voidReason.trim()}
+        onConfirm={confirmPendingAction}
+        onCancel={() => setPendingAction("")}
+      >
+        {renderReasonField()}
+      </ConfirmDialog>
     )
   }
 
@@ -539,6 +693,17 @@ const HouseholdForm = ({
         fullWidth
       />
     )
+  }
+
+  let canSendEmail = true
+  let emailHint =
+    "Sends this year's invoice again to the billing email on file."
+  if (!detail.emailConfigured) {
+    canSendEmail = false
+    emailHint = "Email is not set up for this site yet."
+  } else if (!detail.household.billingEmail) {
+    canSendEmail = false
+    emailHint = "Save a billing email for this house first."
   }
 
   let alertMessage = errorMessage
@@ -609,7 +774,7 @@ const HouseholdForm = ({
                 onChange={(event) => setBillingEmail(event.target.value)}
                 fullWidth
               />
-              <Button type="submit" variant="contained">
+              <Button type="submit" variant="contained" disabled={isSaving}>
                 Save details
               </Button>
             </PanelForm>
@@ -632,6 +797,18 @@ const HouseholdForm = ({
             </ActionBlock>
             <ActionBlock>
               <Button
+                component={NextLink}
+                href={`/board/households/${householdId}/history`}
+                variant="outlined"
+              >
+                Account history
+              </Button>
+              <Typography variant="body2" color="text.secondary">
+                Every charge, payment, and correction on one page to print.
+              </Typography>
+            </ActionBlock>
+            <ActionBlock>
+              <Button
                 variant="outlined"
                 color="warning"
                 onClick={() => setPendingAction("replace-link")}
@@ -648,6 +825,7 @@ const HouseholdForm = ({
                 variant="outlined"
                 color="warning"
                 onClick={() => setPendingAction("archive-login")}
+                disabled={!detail.login}
               >
                 Archive login
               </Button>
@@ -661,12 +839,24 @@ const HouseholdForm = ({
                 variant="outlined"
                 color="warning"
                 onClick={() => setPendingAction("resend-email")}
+                disabled={!canSendEmail}
               >
                 Resend email
               </Button>
               <Typography variant="body2" color="text.secondary">
-                Sends this year&apos;s invoice again to the billing email on
-                file.
+                {emailHint}
+              </Typography>
+            </ActionBlock>
+            <ActionBlock>
+              <Button
+                variant="outlined"
+                color="warning"
+                onClick={() => setPendingAction("remove-house")}
+              >
+                Remove house
+              </Button>
+              <Typography variant="body2" color="text.secondary">
+                Only for a house that was added by mistake.
               </Typography>
             </ActionBlock>
           </Panel>
@@ -694,7 +884,7 @@ const HouseholdForm = ({
                 required
                 fullWidth
               />
-              <Button type="submit" variant="outlined">
+              <Button type="submit" variant="outlined" disabled={isSaving}>
                 Add dues
               </Button>
             </PanelForm>
@@ -743,7 +933,7 @@ const HouseholdForm = ({
                 slotProps={{ inputLabel: { shrink: true } }}
                 fullWidth
               />
-              <Button type="submit" variant="contained">
+              <Button type="submit" variant="contained" disabled={isSaving}>
                 Record payment
               </Button>
             </PanelForm>

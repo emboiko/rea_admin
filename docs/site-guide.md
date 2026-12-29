@@ -4,13 +4,13 @@ This is for presidents, secretaries, and other board members. It does not cover 
 
 ## What homeowners do
 
-Each house gets a letter with a private link and a QR code. Whoever has the letter can open it, see every unpaid year, and pay the full balance by card. They do not need an account. The address is short enough to type, in groups such as `k7mp-q2n8-xrw4`. Capital letters are fine, and a zero still works if someone types the letter O.
+Each house gets a letter with a private link and a QR code. Whoever has the letter can open it, see every unpaid year, and pay all of it or part of it online. They do not need an account. The address is short enough to type, in groups such as `k7mp-q2n8-xrw4`. Capital letters are fine, and a zero still works if someone types the letter O.
 
 The letter is private. Anyone who has it can see that house's balance and pay it. Do not post the link, and do not leave a saved copy of the whole printout where other people can take it.
 
 They can optionally create a login from that page so they can come back without the letter. Paying does not require the login. The site has no page where someone types an address to look up a neighbor.
 
-After a card payment, they get a receipt page. The board also sees the payment on the house.
+If they lose the link, the home page has a Pay your dues button where they can type the code. After an online payment, they get a receipt page. The board also sees the payment on the house.
 
 ## Who can do what
 
@@ -38,22 +38,35 @@ A house that already has a charge for a year cannot get a second annual charge f
 
 ## The annual mailing
 
-Do these in order when dues go out. Annual dues is only for the current calendar year. Saving an amount does not lock it. Generating dues locks that saved amount, and it cannot be changed after that. Old balances are added on the house screen, not here.
+The Annual dues page walks through this in three steps. From November on, pick this year or next year at the top first.
 
-1. Open Annual dues and save this year's amount.
-2. Generate dues. You must type the year to confirm. This creates one charge for every active house that does not already have one, even houses with no email and no account. A voided charge does not count; generate opens it again at the saved amount. It cannot be run twice for the same year.
-3. If email is set up, press Send annual email once. The button stays off after a successful send for that year. Houses without a billing email are skipped and still need a paper letter. You can resend one house from that house's page.
-4. Open Print bills. Press Print once. That is a single printer job for every house, in address order. Each house starts on its own page. A house with many unpaid years uses extra pages, and the next house still starts on a fresh page. Take the stack, fold, and put them in envelopes.
+1. **Set the amount.** You can change it until the houses are billed.
+2. **Bill every house.** The page says how many houses will be billed and the total. Type the year to confirm. This adds one charge to every house that does not already have one, even houses with no email and no login. A voided charge does not count, so that house gets a new one. If the amount was wrong, press Undo. That works until the first person pays.
+3. **Send the letters.** Print one for every house, and email the houses that have a billing email and owe something. Nobody is emailed twice for the same year. If a send stops partway, press the button again to send the rest. You can resend one house from that house's page.
 
-Card payments stay off until the association's card processor is connected. Checks can be recorded either way.
+To print, press Print once. That is a single printer job for every house, in address order. Each house starts on its own page. A house with many unpaid years uses extra pages, and the next house still starts on a fresh page. Take the stack, fold, and put them in envelopes.
+
+Online payment stays off until the association's Stripe account is connected. Checks can be recorded either way.
 
 ## Checks
 
 On the house screen, record the amount, check or cash, the check number, and the date. The amount cannot be more than what the house currently owes. It pays the oldest open year first.
 
+If an online payment comes in for more than the house owes, for example because two people in the house both paid, the payment is still recorded and the house screen shows how much to refund from Stripe.
+
+If a payment was entered wrong, or a check bounced, press Cancel payment under it and give a reason. The dues it covered are owed again. The entry stays in the list with your name, so the history is complete. Then record the right payment.
+
+Refund an online payment in Stripe, not here. The house page updates by itself. The same happens when a bank takes a payment back.
+
 ## Who owes the most
 
 The ledger lists houses with the largest balances first, with how many years are open and the oldest year. Download CSV for a spreadsheet. That file does not contain pay links.
+
+Each house has an Account history page to print. It lists every charge, payment, and correction, with dates and who entered them.
+
+## Forgotten passwords
+
+Use Forgot your password on the sign-in page. A link comes by email and works for one hour.
 
 ## When a house sells
 
@@ -66,7 +79,6 @@ The ledger lists houses with the largest balances first, with how many years are
 ## What this site does not do yet
 
 - It does not print sticky address labels. After the letters, labels are still a separate job.
-- It does not email a password reset. Board members should keep their passwords written down somewhere safe outside the site. A lost president password has to be fixed by the person who maintains the software.
 - It does not offer a payment plan. Ask the board if they want a way to let a house pay old dues a bit at a time at 0% interest, instead of going straight to small claims.
 - It does not have a bulletin board. Ask the board if they want a simple one-way place for event announcements. It would not be a neighborhood social network.
 - It does not import old spreadsheets. Those need their own tool after someone looks at how the old files are actually laid out.

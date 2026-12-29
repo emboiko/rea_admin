@@ -18,10 +18,12 @@ const BillStack = () => {
   if (isLoading) {
     return <LoadingState label="Preparing bills" />
   }
+  if (!bills) {
+    return <ErrorAlert message={errorMessage} />
+  }
 
   return (
     <div className={styles.page}>
-      <ErrorAlert message={errorMessage} />
       <div className={styles.toolbar}>
         <div>
           <Typography variant="h4" component="h1">

@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { splitPayUrl } from "@/shared/payLink"
 import { statementService } from "@/client/services/statementService"
 
 export const useStatement = (initialPayToken) => {
@@ -24,7 +25,11 @@ export const useStatement = (initialPayToken) => {
           setStatement(current)
         }
       } catch (error) {
-        setErrorMessage(error.message)
+        // Arriving at /pay with no letter open is normal, and the page asks for the code.
+        const isFirstVisit = !initialPayToken && error.statusCode === 401
+        if (!isFirstVisit) {
+          setErrorMessage(error.message)
+        }
       } finally {
         setIsLoading(false)
       }
@@ -32,10 +37,22 @@ export const useStatement = (initialPayToken) => {
     load()
   }, [initialPayToken])
 
-  const pay = async () => {
+  const openCode = async (typedCode) => {
+    setErrorMessage("")
+    const payToken = splitPayUrl(typedCode).code || typedCode
+    try {
+      const opened = await statementService.openSession(payToken)
+      setStatement(opened)
+      window.history.replaceState({}, "", "/pay")
+    } catch (error) {
+      setErrorMessage(error.message)
+    }
+  }
+
+  const pay = async (amount) => {
     setErrorMessage("")
     try {
-      return await statementService.startCheckout()
+      return await statementService.startCheckout(amount)
     } catch (error) {
       setErrorMessage(error.message)
     }
@@ -51,11 +68,25 @@ export const useStatement = (initialPayToken) => {
     return user
   }
 
+  const linkToLogin = async () => {
+    setErrorMessage("")
+    try {
+      await statementService.linkToLogin()
+      const current = await statementService.getCurrent()
+      setStatement(current)
+      setNotice("This house is now on your login, under Your dues.")
+    } catch (error) {
+      setErrorMessage(error.message)
+    }
+  }
+
   return {
+    linkToLogin,
     statement,
     isLoading,
     errorMessage,
     notice,
+    openCode,
     pay,
     claimAccount,
     setErrorMessage,

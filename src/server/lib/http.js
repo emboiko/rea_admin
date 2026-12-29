@@ -10,11 +10,16 @@ export class HttpError extends Error {
 }
 
 export const readJsonBody = async (request) => {
+  let body;
   try {
-    return await request.json();
+    body = await request.json();
   } catch {
     throw new HttpError(400, 'Request body must be JSON.');
   }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new HttpError(400, 'Request body must be a JSON object.');
+  }
+  return body;
 };
 
 export const handleRoute = (handler) => {

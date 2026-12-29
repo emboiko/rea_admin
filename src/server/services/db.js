@@ -1,7 +1,24 @@
 import mongoose from 'mongoose';
-import '@/server/models/index';
+import { Assessment } from '@/server/models/index';
 
 const globalCache = globalThis;
+
+// Databases made before voided dues could be billed again still hold a stricter index, and Mongoose never drops one.
+const dropRetiredIndex = async () => {
+  try {
+    await Assessment.collection.dropIndex('householdId_1_year_1_kind_1');
+  } catch (error) {
+    if (error.codeName !== 'IndexNotFound' && error.codeName !== 'NamespaceNotFound') {
+      throw error;
+    }
+  }
+};
+
+const openConnection = async () => {
+  const connection = await mongoose.connect(process.env.MONGODB_URI);
+  await dropRetiredIndex();
+  return connection;
+};
 
 export const connectDb = async () => {
   if (!process.env.MONGODB_URI) {
@@ -11,7 +28,7 @@ export const connectDb = async () => {
     return globalCache.reaMongooseConnection;
   }
   if (!globalCache.reaMongoosePromise) {
-    globalCache.reaMongoosePromise = mongoose.connect(process.env.MONGODB_URI);
+    globalCache.reaMongoosePromise = openConnection();
   }
   try {
     globalCache.reaMongooseConnection = await globalCache.reaMongoosePromise;
