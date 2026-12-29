@@ -1,4 +1,5 @@
 import { duesLine } from "@/shared/duesLabel"
+import { CHECK_ADDRESS, CHECK_PAYEE } from "@/shared/association"
 import { formatCents } from "@/shared/money"
 import styles from "@/components/board/printBills.module.css"
 
@@ -35,6 +36,10 @@ export const BillSheet = ({ bill, printOnly }) => {
             Pay online at this address, or scan the code.
           </p>
           <p className={styles.payUrl}>{bill.payUrl}</p>
+          <p>
+            Or mail a check made out to {CHECK_PAYEE} to {CHECK_ADDRESS}. Write
+            your address on the check.
+          </p>
         </div>
         {/* Data-URL QR codes are generated for this print job and are not remote images. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}

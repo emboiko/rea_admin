@@ -49,10 +49,10 @@ export const useStatement = (initialPayToken) => {
     }
   }
 
-  const pay = async () => {
+  const pay = async (amount) => {
     setErrorMessage("")
     try {
-      return await statementService.startCheckout()
+      return await statementService.startCheckout(amount)
     } catch (error) {
       setErrorMessage(error.message)
     }
@@ -68,7 +68,20 @@ export const useStatement = (initialPayToken) => {
     return user
   }
 
+  const linkToLogin = async () => {
+    setErrorMessage("")
+    try {
+      await statementService.linkToLogin()
+      const current = await statementService.getCurrent()
+      setStatement(current)
+      setNotice("This house is now on your login, under Your dues.")
+    } catch (error) {
+      setErrorMessage(error.message)
+    }
+  }
+
   return {
+    linkToLogin,
     statement,
     isLoading,
     errorMessage,

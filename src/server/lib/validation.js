@@ -1,5 +1,5 @@
 import { HttpError } from '@/server/lib/http';
-import { calendarYearIn } from '@/shared/dates';
+import { billableYearsIn, calendarYearIn } from '@/shared/dates';
 import { MoneyError, parseDollarsToCents } from '@/shared/money';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -34,15 +34,23 @@ export const requireYear = (value) => {
   return year;
 };
 
-// Hosts usually run in UTC, which reaches the new year hours before the neighborhood does.
-export const currentCalendarYear = () => {
-  return calendarYearIn(new Date(), process.env.ASSOCIATION_TIME_ZONE || 'America/New_York');
+const associationTimeZone = () => {
+  return process.env.ASSOCIATION_TIME_ZONE || 'America/New_York';
 };
 
-export const requireCurrentYear = (value) => {
+// Hosts usually run in UTC, which reaches the new year hours before the neighborhood does.
+export const currentCalendarYear = () => {
+  return calendarYearIn(new Date(), associationTimeZone());
+};
+
+export const billableYears = () => {
+  return billableYearsIn(new Date(), associationTimeZone());
+};
+
+export const requireBillableYear = (value) => {
   const year = requireYear(value);
-  if (year !== currentCalendarYear()) {
-    throw new HttpError(400, 'Annual dues can only be set for the current year.');
+  if (!billableYears().includes(year)) {
+    throw new HttpError(400, 'Dues can only be billed for this year, or for next year from November on.');
   }
   return year;
 };

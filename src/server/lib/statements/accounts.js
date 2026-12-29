@@ -38,6 +38,22 @@ export const claimHouseholdAccount = async (input) => {
   return toPublicUser(user);
 };
 
+// For someone who already signs in, such as the first president, and has no house on that login yet.
+export const linkHouseholdToLogin = async () => {
+  const user = await requireUser();
+  const household = await readStatementHousehold();
+  if (user.householdId) {
+    throw new HttpError(409, 'Your login already has a house.');
+  }
+  const existingLogin = await User.findOne({ householdId: household._id, status: 'active' });
+  if (existingLogin) {
+    throw new HttpError(409, 'This house already has a login.');
+  }
+  user.householdId = household._id;
+  await user.save();
+  return toPublicUser(user);
+};
+
 export const accountStatement = async () => {
   const user = await requireUser();
   if (!user.householdId) {

@@ -148,3 +148,61 @@ export const allocateCollected = (openFees, paymentCents) => {
   }
   return { allocations, unappliedCents: subtractCents(paymentCents, appliedCents) };
 };
+
+const trimNewestFirst = (allocations, removeCents) => {
+  let leftToRemove = removeCents;
+  const kept = [];
+  for (const allocation of [...allocations].reverse()) {
+    let amountCents = allocation.amountCents;
+    let removedCents = leftToRemove;
+    if (removedCents > amountCents) {
+      removedCents = amountCents;
+    }
+    amountCents = subtractCents(amountCents, removedCents);
+    leftToRemove = subtractCents(leftToRemove, removedCents);
+    if (amountCents > 0) {
+      kept.unshift({ id: allocation.id, amountCents });
+    }
+  }
+  if (leftToRemove !== 0) {
+    throw new MoneyError('More money was returned than was paid.');
+  }
+  return kept;
+};
+
+// Adjusts one payment when money goes back to the payer (refund, bank reversal) or comes back again (a won dispute).
+// Returned money comes out of the unapplied part first, then off the newest dues.
+export const applyReturnedChange = ({
+  allocations,
+  unappliedCents,
+  previousReturnedCents,
+  returnedCents,
+  openFees,
+}) => {
+  if (returnedCents >= previousReturnedCents) {
+    const removeCents = subtractCents(returnedCents, previousReturnedCents);
+    let fromUnapplied = removeCents;
+    if (fromUnapplied > unappliedCents) {
+      fromUnapplied = unappliedCents;
+    }
+    return {
+      allocations: trimNewestFirst(allocations, subtractCents(removeCents, fromUnapplied)),
+      unappliedCents: subtractCents(unappliedCents, fromUnapplied),
+    };
+  }
+  const restored = allocateCollected(openFees, subtractCents(previousReturnedCents, returnedCents));
+  const amountById = new Map(allocations.map((item) => [String(item.id), item.amountCents]));
+  const merged = allocations.map((item) => ({ ...item }));
+  for (const item of restored.allocations) {
+    if (amountById.has(String(item.id))) {
+      const existing = merged.find((candidate) => String(candidate.id) === String(item.id));
+      existing.amountCents = addCents(existing.amountCents, item.amountCents);
+    } else {
+      merged.push(item);
+    }
+  }
+  return {
+    allocations: merged,
+    unappliedCents: addCents(unappliedCents, restored.unappliedCents),
+  };
+};

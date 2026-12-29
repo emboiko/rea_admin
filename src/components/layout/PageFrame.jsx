@@ -73,7 +73,7 @@ export const LoadingState = ({ label }) => {
   );
 };
 
-export const ConfirmDialog = ({ open, title, body, confirmLabel, isBusy, onConfirm, onCancel }) => {
+export const ConfirmDialog = ({ open, title, body, confirmLabel, isBusy, isBlocked, children, onConfirm, onCancel }) => {
   const handleClose = () => {
     if (!isBusy) {
       onCancel();
@@ -84,12 +84,13 @@ export const ConfirmDialog = ({ open, title, body, confirmLabel, isBusy, onConfi
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <DialogContentText>{body}</DialogContentText>
+        {children}
       </DialogContent>
       <DialogActions>
         <Button onClick={handleClose} disabled={isBusy}>
           Cancel
         </Button>
-        <Button variant="contained" color="warning" onClick={onConfirm} disabled={isBusy}>
+        <Button variant="contained" color="warning" onClick={onConfirm} disabled={isBusy || isBlocked}>
           {confirmLabel}
         </Button>
       </DialogActions>

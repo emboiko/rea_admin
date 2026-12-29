@@ -5,6 +5,8 @@ import Button from "@mui/material/Button"
 import MenuItem from "@mui/material/MenuItem"
 import TextField from "@mui/material/TextField"
 import Typography from "@mui/material/Typography"
+import NextLink from "next/link"
+import { useRouter } from "next/navigation"
 import { styled } from "@mui/material/styles"
 import { duesName } from "@/shared/duesLabel"
 import { formatCents } from "@/shared/money"
@@ -193,7 +195,7 @@ const paymentMethodLabel = (method) => {
     return "Other"
   }
   if (method === "stripe") {
-    return "Card"
+    return "Online"
   }
   return method
 }
@@ -220,14 +222,52 @@ const mailActionCopy = (actionName) => {
       confirmLabel: "Resend email",
     }
   }
+  if (actionName === "remove-house") {
+    return {
+      title: "Remove this house?",
+      body: "Only for a house that was added by mistake. It disappears from the ledger and stops being billed. A house with payments or dues on record cannot be removed.",
+      confirmLabel: "Remove house",
+    }
+  }
   if (actionName === "void-dues") {
     return {
       title: "Void these dues?",
-      body: "The house will no longer owe this charge. The record stays in the list, marked void.",
+      body: "The house will no longer owe this charge. It stays in the list, marked void, with your name and reason.",
       confirmLabel: "Void dues",
     }
   }
+  if (actionName === "void-payment") {
+    return {
+      title: "Cancel this payment?",
+      body: "Use this when a payment was entered by mistake or a check bounced. The dues it covered will be owed again. The payment stays in the list, marked cancelled, with your name and reason.",
+      confirmLabel: "Cancel payment",
+    }
+  }
   return null
+}
+
+const paymentStatusLabel = (payment) => {
+  if (payment.status === "voided") {
+    return "Cancelled"
+  }
+  if (payment.status === "succeeded") {
+    if (payment.refundedCents + payment.disputedCents >= payment.amountCents) {
+      return "Returned"
+    }
+    return "Received"
+  }
+  return payment.status
+}
+
+const correctionText = (record) => {
+  let text = `Cancelled ${new Date(record.voidedAt).toLocaleDateString()}`
+  if (record.voidedBy) {
+    text = `${text} by ${record.voidedBy}`
+  }
+  if (record.voidReason) {
+    text = `${text}: ${record.voidReason}`
+  }
+  return text
 }
 
 const formatWhen = (iso, status) => {
@@ -247,6 +287,7 @@ const HouseholdForm = ({
   errorMessage,
   notice,
 }) => {
+  const router = useRouter()
   const [streetAddress, setStreetAddress] = useState(
     detail.household.streetAddress,
   )
@@ -268,7 +309,8 @@ const HouseholdForm = ({
   const [paymentRequestId, setPaymentRequestId] = useState(() =>
     createRequestId(),
   )
-  const [voidAssessmentId, setVoidAssessmentId] = useState("")
+  const [voidRecordId, setVoidRecordId] = useState("")
+  const [voidReason, setVoidReason] = useState("")
   const [isSaving, setIsSaving] = useState(false)
   const [pendingAction, setPendingAction] = useState("")
   const [isConfirming, setIsConfirming] = useState(false)
@@ -364,6 +406,12 @@ const HouseholdForm = ({
     }
   }
 
+  const startVoid = (actionName, recordId) => {
+    setVoidRecordId(recordId)
+    setVoidReason("")
+    setPendingAction(actionName)
+  }
+
   const renderVoid = (assessment) => {
     if (assessment.status !== "open") {
       return null
@@ -375,8 +423,7 @@ const HouseholdForm = ({
       <Button
         size="small"
         onClick={() => {
-          setVoidAssessmentId(assessment.id)
-          setPendingAction("void-dues")
+          startVoid("void-dues", assessment.id)
         }}
       >
         Void
@@ -465,6 +512,9 @@ const HouseholdForm = ({
               <span>Billed {formatCents(assessment.amountCents)}</span>
               <span>Remaining {formatCents(assessment.remainingCents)}</span>
             </LedgerDetails>
+            {assessment.voidedAt ? (
+              <span>{correctionText(assessment)}</span>
+            ) : null}
             {renderVoid(assessment)}
           </LedgerItem>
         ))}
@@ -477,6 +527,37 @@ const HouseholdForm = ({
       return null
     }
     return <span>No. {payment.checkNumber}</span>
+  }
+
+  const renderPaymentReturned = (payment) => {
+    return (
+      <>
+        {payment.refundedCents > 0 ? (
+          <span>{formatCents(payment.refundedCents)} was refunded.</span>
+        ) : null}
+        {payment.disputedCents > 0 ? (
+          <span>
+            {formatCents(payment.disputedCents)} was taken back by the payer&apos;s
+            bank. The dues are owed again.
+          </span>
+        ) : null}
+        {payment.voidedAt ? <span>{correctionText(payment)}</span> : null}
+      </>
+    )
+  }
+
+  const renderCancelPayment = (payment) => {
+    if (payment.method === "stripe" || payment.status !== "succeeded") {
+      return null
+    }
+    return (
+      <Button
+        size="small"
+        onClick={() => startVoid("void-payment", payment.id)}
+      >
+        Cancel payment
+      </Button>
+    )
   }
 
   const renderPaymentProblem = (payment) => {
@@ -505,14 +586,19 @@ const HouseholdForm = ({
           <LedgerItem key={payment.id}>
             <LedgerHeading>
               <LedgerTitle>{formatCents(payment.amountCents)}</LedgerTitle>
-              <LedgerStatus>{payment.status}</LedgerStatus>
+              <LedgerStatus>{paymentStatusLabel(payment)}</LedgerStatus>
             </LedgerHeading>
             <span>{paymentMethodLabel(payment.method)}</span>
             <LedgerDetails>
               <span>{formatWhen(payment.paidAt, payment.status)}</span>
               {renderCheckNumber(payment)}
             </LedgerDetails>
+            {payment.recordedBy ? (
+              <LedgerDetails>Recorded by {payment.recordedBy}</LedgerDetails>
+            ) : null}
+            {renderPaymentReturned(payment)}
             {renderPaymentProblem(payment)}
+            {renderCancelPayment(payment)}
           </LedgerItem>
         ))}
       </RecordList>
@@ -531,11 +617,42 @@ const HouseholdForm = ({
     if (actionName === "resend-email") {
       await actions.resendEmail()
     }
+    if (actionName === "remove-house") {
+      const wasRemoved = await actions.removeHouse()
+      if (wasRemoved) {
+        router.push("/board")
+        return
+      }
+    }
     if (actionName === "void-dues") {
-      await actions.voidAssessment(voidAssessmentId)
+      await actions.voidAssessment(voidRecordId, voidReason)
+    }
+    if (actionName === "void-payment") {
+      await actions.voidPayment(voidRecordId, voidReason)
     }
     setIsConfirming(false)
     setPendingAction("")
+  }
+
+  const needsReason =
+    pendingAction === "void-dues" || pendingAction === "void-payment"
+
+  const renderReasonField = () => {
+    if (!needsReason) {
+      return null
+    }
+    return (
+      <TextField
+        label="Reason"
+        value={voidReason}
+        onChange={(event) => setVoidReason(event.target.value)}
+        margin="normal"
+        slotProps={{ htmlInput: { maxLength: 200 } }}
+        autoFocus
+        required
+        fullWidth
+      />
+    )
   }
 
   const renderMailConfirm = () => {
@@ -555,9 +672,12 @@ const HouseholdForm = ({
         body={body}
         confirmLabel={confirmLabel}
         isBusy={isConfirming}
+        isBlocked={needsReason && !voidReason.trim()}
         onConfirm={confirmPendingAction}
         onCancel={() => setPendingAction("")}
-      />
+      >
+        {renderReasonField()}
+      </ConfirmDialog>
     )
   }
 
@@ -677,6 +797,18 @@ const HouseholdForm = ({
             </ActionBlock>
             <ActionBlock>
               <Button
+                component={NextLink}
+                href={`/board/households/${householdId}/history`}
+                variant="outlined"
+              >
+                Account history
+              </Button>
+              <Typography variant="body2" color="text.secondary">
+                Every charge, payment, and correction on one page to print.
+              </Typography>
+            </ActionBlock>
+            <ActionBlock>
+              <Button
                 variant="outlined"
                 color="warning"
                 onClick={() => setPendingAction("replace-link")}
@@ -713,6 +845,18 @@ const HouseholdForm = ({
               </Button>
               <Typography variant="body2" color="text.secondary">
                 {emailHint}
+              </Typography>
+            </ActionBlock>
+            <ActionBlock>
+              <Button
+                variant="outlined"
+                color="warning"
+                onClick={() => setPendingAction("remove-house")}
+              >
+                Remove house
+              </Button>
+              <Typography variant="body2" color="text.secondary">
+                Only for a house that was added by mistake.
               </Typography>
             </ActionBlock>
           </Panel>

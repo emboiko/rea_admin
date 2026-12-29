@@ -46,6 +46,9 @@ export const ReceiptPage = ({ receiptSecret }) => {
           {formatCents(receipt.amountCents)} was recorded for {address}.
         </Typography>
         {extra}
+        {receipt.refundedCents + receipt.disputedCents > 0 ? (
+          <Typography>Some or all of this payment has since been returned. Open your statement to see what is owed now.</Typography>
+        ) : null}
       </>
     );
   };

@@ -12,6 +12,12 @@ export const sessionService = {
     });
     return payload.user;
   },
+  requestReset: async (email) => {
+    await requestJson('/api/password-reset', { method: 'POST', body: { email } });
+  },
+  completeReset: async ({ token, password }) => {
+    await requestJson('/api/password-reset/complete', { method: 'POST', body: { token, password } });
+  },
   logout: async () => {
     await requestJson('/api/session', { method: 'DELETE' });
   },

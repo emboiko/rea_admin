@@ -7,6 +7,7 @@ import {
   optionalText,
   requireObjectId,
   requirePositiveMoney,
+  requireText,
   requireYear,
 } from '@/server/lib/validation';
 import { DateInputError, parsePaidOn } from '@/shared/dates';
@@ -14,15 +15,15 @@ import { allocateOldestFirst } from '@/shared/money';
 import {
   loadOpenFees,
   lockHouseholdLedger,
-  markCoveredAssessments,
   paidCentsForAssessment,
+  refreshAssessmentStatuses,
 } from '@/server/lib/ledger/balances';
 import { applySession, sessionOption, withTransaction } from '@/server/lib/withTransaction';
 
 const MANUAL_METHODS = ['check', 'cash', 'other'];
 
 export const addHistoricalAssessment = async (householdId, input) => {
-  await requireLedgerAccess();
+  const actor = await requireLedgerAccess();
   const household = await requireActiveHousehold(householdId);
   const year = requireYear(input.year);
   const amountCents = requirePositiveMoney(input.amount);
@@ -34,6 +35,7 @@ export const addHistoricalAssessment = async (householdId, input) => {
     householdId: household._id,
     year,
     kind: 'annual',
+    status: { $ne: 'void' },
   });
   if (existing) {
     throw new HttpError(409, 'That house already has annual dues for that year.');
@@ -45,14 +47,16 @@ export const addHistoricalAssessment = async (householdId, input) => {
     description,
     amountCents,
     status: 'open',
+    createdByUserId: actor._id,
   });
   return { year, amountCents };
 };
 
-export const voidAssessment = async (householdId, assessmentId) => {
-  await requireLedgerAccess();
+export const voidAssessment = async (householdId, assessmentId, input) => {
+  const actor = await requireLedgerAccess();
   const household = await requireActiveHousehold(householdId);
   const id = requireObjectId(assessmentId, 'dues record');
+  const reason = requireText(input.reason, 'reason', 200);
   return withTransaction(async (session) => {
     await lockHouseholdLedger(household._id, session);
     const assessment = await applySession(
@@ -71,9 +75,12 @@ export const voidAssessment = async (householdId, assessmentId) => {
     ).lean();
     const paidCents = paidCentsForAssessment(payments, assessment._id);
     if (paidCents > 0) {
-      throw new HttpError(409, 'Dues with a recorded payment cannot be voided.');
+      throw new HttpError(409, 'Dues with a recorded payment cannot be voided. Cancel the payment first.');
     }
     assessment.status = 'void';
+    assessment.voidedAt = new Date();
+    assessment.voidedByUserId = actor._id;
+    assessment.voidReason = reason;
     await assessment.save(sessionOption(session));
     return { id: String(assessment._id), status: assessment.status };
   });
@@ -133,7 +140,37 @@ export const recordManualPayment = async (householdId, input) => {
       ],
       sessionOption(session),
     );
-    await markCoveredAssessments(allocations, openFees, session);
+    await refreshAssessmentStatuses(household._id, session);
   });
   return { amountCents };
+};
+
+export const voidManualPayment = async (householdId, paymentId, input) => {
+  const actor = await requireLedgerAccess();
+  const household = await requireActiveHousehold(householdId);
+  const id = requireObjectId(paymentId, 'payment');
+  const reason = requireText(input.reason, 'reason', 200);
+  return withTransaction(async (session) => {
+    await lockHouseholdLedger(household._id, session);
+    const payment = await applySession(
+      Payment.findOne({ _id: id, householdId: household._id }),
+      session,
+    );
+    if (!payment) {
+      throw new HttpError(404, 'That payment was not found.');
+    }
+    if (payment.method === 'stripe') {
+      throw new HttpError(409, 'Online payments are refunded in Stripe. This page updates by itself afterward.');
+    }
+    if (payment.status !== 'succeeded') {
+      throw new HttpError(409, 'That payment is already cancelled.');
+    }
+    payment.status = 'voided';
+    payment.voidedAt = new Date();
+    payment.voidedByUserId = actor._id;
+    payment.voidReason = reason;
+    await payment.save(sessionOption(session));
+    await refreshAssessmentStatuses(household._id, session);
+    return { id: String(payment._id), status: payment.status };
+  });
 };

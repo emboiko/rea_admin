@@ -1,9 +1,9 @@
-import { handleRoute } from '@/server/lib/http';
+import { handleRoute, readJsonBody } from '@/server/lib/http';
 import { readStatementHousehold } from '@/server/lib/statements/statements';
 import { startCheckout } from '@/server/lib/statements/checkout';
 
-export const POST = handleRoute(async () => {
+export const POST = handleRoute(async (request) => {
   const household = await readStatementHousehold();
-  const result = await startCheckout(household._id);
+  const result = await startCheckout(household._id, await readJsonBody(request));
   return Response.json(result);
 });

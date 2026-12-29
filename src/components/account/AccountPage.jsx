@@ -13,9 +13,9 @@ export const AccountPage = () => {
   const { statement, isLoading, errorMessage, pay } = useAccount();
   const [isPaying, setIsPaying] = useState(false);
 
-  const handlePay = async () => {
+  const handlePay = async (amount) => {
     setIsPaying(true);
-    const result = await pay();
+    const result = await pay(amount);
     setIsPaying(false);
     return result;
   };

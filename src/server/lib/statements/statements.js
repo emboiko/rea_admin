@@ -33,6 +33,7 @@ const buildStatement = async (household) => {
       }),
     hasActiveLogin: Boolean(activeLogin),
     stripeConfigured: stripeAdapter.isConfigured(),
+    paymentMethods: stripeAdapter.paymentMethods(),
   };
 };
 

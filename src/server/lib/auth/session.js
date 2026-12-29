@@ -65,8 +65,7 @@ export const writeSessionCookie = async (user) => {
     {
       purpose: 'session',
       userId: String(user._id),
-      role: user.role,
-      householdId: user.householdId ? String(user.householdId) : '',
+      sessionVersion: user.sessionVersion || 0,
     },
     SESSION_AUDIENCE,
     '14d',

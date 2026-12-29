@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { DateInputError, calendarYearIn, parsePaidOn } from './dates.js';
+import { DateInputError, billableYearsIn, calendarYearIn, parsePaidOn } from './dates.js';
 
 const now = new Date('2026-12-29T19:00:00.000Z');
 
@@ -22,5 +22,15 @@ describe('calendarYearIn', () => {
     const newYearInUtc = new Date('2027-01-01T01:00:00.000Z');
     assert.equal(calendarYearIn(newYearInUtc, 'America/New_York'), 2026);
     assert.equal(calendarYearIn(newYearInUtc, 'UTC'), 2027);
+  });
+});
+
+describe('billableYearsIn', () => {
+  it('opens next year in November', () => {
+    const zone = 'America/New_York';
+    assert.deepEqual(billableYearsIn(new Date('2026-10-31T12:00:00Z'), zone), [2026]);
+    assert.deepEqual(billableYearsIn(new Date('2026-11-01T12:00:00Z'), zone), [2026, 2027]);
+    assert.deepEqual(billableYearsIn(new Date('2027-01-01T01:00:00Z'), zone), [2026, 2027]);
+    assert.deepEqual(billableYearsIn(new Date('2027-01-01T12:00:00Z'), zone), [2027]);
   });
 });

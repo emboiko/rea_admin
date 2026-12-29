@@ -6,6 +6,15 @@ const nextConfig = {
   async headers() {
     return [
       {
+        source: '/reset-password/:path*',
+        headers: [
+          {
+            key: 'Referrer-Policy',
+            value: 'no-referrer',
+          },
+        ],
+      },
+      {
         source: '/pay/:path*',
         headers: [
           {

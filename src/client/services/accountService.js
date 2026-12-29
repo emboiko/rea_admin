@@ -5,7 +5,7 @@ export const accountService = {
     const payload = await requestJson('/api/account');
     return payload.statement;
   },
-  startCheckout: async () => {
-    return requestJson('/api/account/checkout', { method: 'POST' });
+  startCheckout: async (amount) => {
+    return requestJson('/api/account/checkout', { method: 'POST', body: { amount } });
   },
 };

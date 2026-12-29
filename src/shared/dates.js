@@ -26,3 +26,13 @@ export const parsePaidOn = (value, now) => {
 export const calendarYearIn = (now, timeZone) => {
   return Number(new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone }).format(now));
 };
+
+// Dues are normally due at the start of the year, so the next year opens for billing in November.
+export const billableYearsIn = (now, timeZone) => {
+  const year = calendarYearIn(now, timeZone);
+  const month = Number(new Intl.DateTimeFormat('en-US', { month: 'numeric', timeZone }).format(now));
+  if (month >= 11) {
+    return [year, year + 1];
+  }
+  return [year];
+};

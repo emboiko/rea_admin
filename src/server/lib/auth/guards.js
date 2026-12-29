@@ -18,7 +18,11 @@ export const readCurrentUser = async () => {
   if (!payload || !payload.userId) {
     return null;
   }
-  return User.findOne({ _id: payload.userId, status: 'active' });
+  const user = await User.findOne({ _id: payload.userId, status: 'active' });
+  if (!user || (user.sessionVersion || 0) !== (payload.sessionVersion || 0)) {
+    return null;
+  }
+  return user;
 };
 
 export const requireUser = async () => {

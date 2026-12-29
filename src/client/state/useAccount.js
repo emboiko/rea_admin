@@ -26,10 +26,10 @@ export const useAccount = () => {
     load();
   }, [reload]);
 
-  const pay = async () => {
+  const pay = async (amount) => {
     setErrorMessage('');
     try {
-      return await accountService.startCheckout();
+      return await accountService.startCheckout(amount);
     } catch (error) {
       setErrorMessage(error.message);
     }

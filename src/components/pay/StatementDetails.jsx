@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { CHECK_ADDRESS, CHECK_PAYEE } from '@/shared/association';
+import TextField from '@mui/material/TextField';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import { styled } from '@mui/material/styles';
@@ -8,10 +10,18 @@ import { EmbeddedCheckout, EmbeddedCheckoutProvider } from '@stripe/react-stripe
 import { loadStripe } from '@stripe/stripe-js';
 import { duesLine } from '@/shared/duesLabel';
 import { formatCents } from '@/shared/money';
-import { ButtonRow } from '@/components/layout/PageFrame';
+import { ButtonRow, ErrorAlert, FormStack } from '@/components/layout/PageFrame';
 
 const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '';
-const stripePromise = publishableKey ? loadStripe(publishableKey) : null;
+
+// An ad blocker or a bad connection can stop Stripe's script, and the payer has to be told.
+const openStripe = async () => {
+  try {
+    return await loadStripe(publishableKey);
+  } catch {
+    return null;
+  }
+};
 
 const CheckoutPanel = styled('div')(({ theme }) => ({
   width: '100%',
@@ -39,11 +49,29 @@ const formatWhen = (iso) => {
 export const StatementDetails = ({ statement, onPay, isPaying }) => {
   const [clientSecret, setClientSecret] = useState('');
 
-  const handlePay = async () => {
-    const result = await onPay();
+  const [customAmount, setCustomAmount] = useState('');
+  const [isChoosingAmount, setIsChoosingAmount] = useState(false);
+
+  const [stripe, setStripe] = useState(null);
+  const [isOpening, setIsOpening] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const isBusy = isPaying || isOpening;
+
+  const handlePay = async (amount) => {
+    setLoadError('');
+    setIsOpening(true);
+    const loadedStripe = await openStripe();
+    if (!loadedStripe) {
+      setLoadError('The payment form could not load, so nothing was charged. Turn off any ad blocker for this page and try again, or pay by check.');
+      setIsOpening(false);
+      return;
+    }
+    setStripe(loadedStripe);
+    const result = await onPay(amount);
     if (result && result.clientSecret) {
       setClientSecret(result.clientSecret);
     }
+    setIsOpening(false);
   };
 
   const renderFees = () => {
@@ -72,10 +100,10 @@ export const StatementDetails = ({ statement, onPay, isPaying }) => {
         </Typography>
       );
     }
-    if (!statement.stripeConfigured || !stripePromise) {
+    if (!statement.stripeConfigured || !publishableKey) {
       return (
         <Typography>
-          Online payment is not available yet. You can still pay the board by check.
+          Online payment is not available yet. You can pay by check.
         </Typography>
       );
     }
@@ -83,19 +111,64 @@ export const StatementDetails = ({ statement, onPay, isPaying }) => {
       return null;
     }
     return (
-      <Button variant="contained" onClick={handlePay} disabled={isPaying}>
-        Pay {formatCents(statement.totalOwedCents)}
-      </Button>
+      <>
+        <Button variant="contained" onClick={() => handlePay()} disabled={isBusy}>
+          Pay {formatCents(statement.totalOwedCents)}
+        </Button>
+        <Button onClick={() => setIsChoosingAmount(true)} disabled={isBusy || isChoosingAmount}>
+          Pay a different amount
+        </Button>
+      </>
+    );
+  };
+
+  const renderCustomAmount = () => {
+    if (!isChoosingAmount || clientSecret || statement.openFees.length === 0) {
+      return null;
+    }
+    return (
+      <FormStack
+        onSubmit={(event) => {
+          event.preventDefault();
+          handlePay(customAmount);
+        }}
+      >
+        <TextField
+          label="Amount to pay now"
+          helperText={`Up to ${formatCents(statement.totalOwedCents)}. It goes toward the oldest year first.`}
+          value={customAmount}
+          onChange={(event) => setCustomAmount(event.target.value)}
+          placeholder="50.00"
+          autoComplete="off"
+          required
+        />
+        <Button type="submit" variant="contained" disabled={isBusy}>
+          Pay this amount
+        </Button>
+      </FormStack>
+    );
+  };
+
+  const renderHowToPay = () => {
+    if (statement.openFees.length === 0) {
+      return null;
+    }
+    const takesBank = statement.paymentMethods.includes('us_bank_account');
+    return (
+      <Typography color="text.secondary">
+        {statement.stripeConfigured && takesBank ? 'A payment from your bank account takes about 4 business days to clear. ' : ''}
+        To pay by check, make it out to {CHECK_PAYEE} and mail it to {CHECK_ADDRESS}. Write {statement.household.mailingAddress} on it.
+      </Typography>
     );
   };
 
   const renderCheckout = () => {
-    if (!clientSecret || !stripePromise) {
+    if (!clientSecret || !stripe) {
       return null;
     }
     return (
       <CheckoutPanel>
-        <EmbeddedCheckoutProvider stripe={stripePromise} options={{ clientSecret }}>
+        <EmbeddedCheckoutProvider stripe={stripe} options={{ clientSecret }}>
           <EmbeddedCheckout />
         </EmbeddedCheckoutProvider>
       </CheckoutPanel>
@@ -111,6 +184,9 @@ export const StatementDetails = ({ statement, onPay, isPaying }) => {
         {statement.payments.map((payment) => (
           <li key={payment.id}>
             {formatWhen(payment.paidAt)} — {formatCents(payment.amountCents)} {methodLabel(payment.method)}
+            {payment.refundedCents + payment.disputedCents > 0
+              ? ` (${formatCents(Math.min(payment.refundedCents + payment.disputedCents, payment.amountCents))} returned)`
+              : ''}
           </li>
         ))}
       </ul>
@@ -125,11 +201,14 @@ export const StatementDetails = ({ statement, onPay, isPaying }) => {
       <Typography>{statement.household.occupantName}</Typography>
       <Typography variant="h5">Total due {formatCents(statement.totalOwedCents)}</Typography>
       <Typography>
-        Every open fee is listed below. The payment covers that full total, oldest year first.
+        Every open fee is listed below. Payments go toward the oldest year first.
       </Typography>
       {renderFees()}
+      <ErrorAlert message={loadError} />
       <ButtonRow>{renderPay()}</ButtonRow>
+      {renderCustomAmount()}
       {renderCheckout()}
+      {renderHowToPay()}
       <Typography variant="h6" component="h2">
         Payment history
       </Typography>

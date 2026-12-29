@@ -1,5 +1,6 @@
 "use client"
 
+import Alert from "@mui/material/Alert"
 import AppBar from "@mui/material/AppBar"
 import Button from "@mui/material/Button"
 import Toolbar from "@mui/material/Toolbar"
@@ -43,6 +44,7 @@ const hasLedgerAccess = (user) => {
 
 export const AppShell = ({ children }) => {
   const router = useRouter()
+  const siteNotice = process.env.NEXT_PUBLIC_SITE_NOTICE || ""
   const { user, isReady, signOut } = useSession()
 
   const handleSignOut = async () => {
@@ -99,6 +101,11 @@ export const AppShell = ({ children }) => {
           </NavRow>
         </Toolbar>
       </AppBar>
+      {siteNotice ? (
+        <Alert severity="warning" className="app-bar">
+          {siteNotice}
+        </Alert>
+      ) : null}
       {children}
     </>
   )

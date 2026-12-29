@@ -3,7 +3,10 @@
 import { useState } from "react"
 import Button from "@mui/material/Button"
 import TextField from "@mui/material/TextField"
+import ToggleButton from "@mui/material/ToggleButton"
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup"
 import Typography from "@mui/material/Typography"
+import { styled } from "@mui/material/styles"
 import NextLink from "next/link"
 import { formatCents, formatCentsPlain } from "@/shared/money"
 import { useAnnual } from "@/client/state/useAnnual"
@@ -12,18 +15,37 @@ import {
   ButtonRow,
   ConfirmDialog,
   ErrorAlert,
-  FormHint,
   FormStack,
   LoadingState,
   NoticeAlert,
   PageMain,
 } from "@/components/layout/PageFrame"
 
-const formatStatusTime = (isoValue) => {
-  if (!isoValue) {
-    return ""
-  }
-  return new Date(isoValue).toLocaleString()
+const StepCard = styled("section")(({ theme }) => ({
+  display: "flex",
+  flexDirection: "column",
+  gap: theme.spacing(2),
+  maxWidth: 640,
+  padding: theme.spacing(2.5),
+  borderRadius: theme.shape.borderRadius,
+  backgroundColor: theme.vars.palette.background.paper,
+  border: `1px solid ${theme.vars.palette.divider}`,
+}))
+
+const Step = ({ number, title, isDone, children }) => {
+  return (
+    <StepCard>
+      <Typography variant="h6" component="h2">
+        {number}. {title}
+        {isDone ? " ✓" : ""}
+      </Typography>
+      {children}
+    </StepCard>
+  )
+}
+
+const houses = (count) => {
+  return count === 1 ? "1 house" : `${count} houses`
 }
 
 const AnnualForm = ({
@@ -33,200 +55,307 @@ const AnnualForm = ({
   notice,
   saveAmount,
   generate,
+  undo,
   sendEmail,
+  selectYear,
 }) => {
-  let startingAmount = ""
-  if (status && status.feeSchedule) {
-    startingAmount = formatCentsPlain(status.feeSchedule.amountCents)
-  }
-  const [amount, setAmount] = useState(startingAmount)
-  const [confirmationYear, setConfirmationYear] = useState("")
-  const [isBusy, setIsBusy] = useState(false)
-  const [isEmailConfirmOpen, setIsEmailConfirmOpen] = useState(false)
-
   const schedule = status ? status.feeSchedule : null
-  let isLocked = false
-  if (schedule && schedule.lockedAt) {
-    isLocked = true
-  }
-  let canEditAmount = false
-  if (!isLoading && status && !isLocked) {
-    canEditAmount = true
-  }
-  let canGenerate = false
-  if (canEditAmount && schedule) {
-    canGenerate = true
+  const isBilled = Boolean(schedule && schedule.lockedAt)
+  const [amount, setAmount] = useState(
+    schedule ? formatCentsPlain(schedule.amountCents) : "",
+  )
+  const [isEditingAmount, setIsEditingAmount] = useState(!schedule)
+  const [openDialog, setOpenDialog] = useState("")
+  const [typedYear, setTypedYear] = useState("")
+  const [undoReason, setUndoReason] = useState("")
+  const [isBusy, setIsBusy] = useState(false)
+
+  const startDialog = (name) => {
+    setTypedYear("")
+    setUndoReason("")
+    setOpenDialog(name)
   }
 
-  const handleSaveAmount = async (event) => {
-    event.preventDefault()
+  const run = async (action) => {
     setIsBusy(true)
-    await saveAmount(amount)
+    await action()
     setIsBusy(false)
+    setOpenDialog("")
   }
 
-  const handleGenerate = async (event) => {
-    event.preventDefault()
-    setIsBusy(true)
-    await generate(Number(confirmationYear))
-    setIsBusy(false)
+  if (isLoading || !status) {
+    return (
+      <>
+        <ErrorAlert message={errorMessage} />
+        {isLoading ? <LoadingState label="Loading the year" /> : null}
+      </>
+    )
   }
 
-  const handleSendEmail = async () => {
-    setIsBusy(true)
-    await sendEmail()
-    setIsBusy(false)
-    setIsEmailConfirmOpen(false)
-  }
+  const { year } = status
+  const toBillCount = status.houseCount - status.alreadyBilledCount
+  const savedAmount = schedule ? formatCents(schedule.amountCents) : ""
+  const isYearTyped = typedYear.trim() === String(year)
 
-  let generateLabel = "Generate dues"
-  if (canGenerate) {
-    generateLabel = `Generate ${formatCents(schedule.amountCents)} dues for every house`
-  }
-
-  const renderYear = () => {
-    if (!status) {
+  const renderYearPicker = () => {
+    if (status.years.length === 1) {
       return null
     }
-    return <Typography>Year {status.year}</Typography>
+    return (
+      <div>
+        <Typography gutterBottom>Which year are you billing?</Typography>
+        <ToggleButtonGroup
+          exclusive
+          value={year}
+          onChange={(event, nextYear) => {
+            if (nextYear) {
+              selectYear(nextYear)
+            }
+          }}
+          aria-label="Dues year"
+        >
+          {status.years.map((option) => (
+            <ToggleButton key={option} value={option}>
+              {option}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+      </div>
+    )
   }
 
-  const renderStatus = () => {
-    if (isLoading || !status) {
-      return null
+  const renderAmountStep = () => {
+    if (isBilled) {
+      return <Typography>Every house pays {savedAmount}.</Typography>
     }
-    if (!status.feeSchedule) {
+    if (schedule && !isEditingAmount) {
       return (
-        <Typography>No dues amount is saved for {status.year} yet.</Typography>
+        <ButtonRow>
+          <Typography>Every house pays {savedAmount}.</Typography>
+          <Button onClick={() => setIsEditingAmount(true)}>Change</Button>
+        </ButtonRow>
       )
     }
-    const savedAmount = formatCents(status.feeSchedule.amountCents)
-    let lastSavedText = ""
-    if (status.feeSchedule.updatedAt) {
-      lastSavedText = `Last saved ${formatStatusTime(status.feeSchedule.updatedAt)}.`
+    return (
+      <FormStack
+        onSubmit={async (event) => {
+          event.preventDefault()
+          await run(() => saveAmount(amount))
+        }}
+      >
+        <TextField
+          label={`Dues for ${year}, per house`}
+          value={amount}
+          onChange={(event) => setAmount(event.target.value)}
+          placeholder="70.00"
+          required
+        />
+        <Button type="submit" variant="contained" disabled={isBusy}>
+          Save amount
+        </Button>
+      </FormStack>
+    )
+  }
+
+  const renderBillStep = () => {
+    if (isBilled) {
+      return (
+        <>
+          <Typography>
+            Billed on {new Date(schedule.lockedAt).toLocaleDateString()}. Houses
+            with {year} dues: {status.alreadyBilledCount} of {status.houseCount}.
+          </Typography>
+          {toBillCount > 0 ? (
+            <Typography>
+              Houses without {year} dues: {toBillCount}. They were added or
+              voided later. Add dues on the house&apos;s own page.
+            </Typography>
+          ) : null}
+          <ButtonRow>
+            <Button
+              color="warning"
+              onClick={() => startDialog("undo")}
+              disabled={isBusy}
+            >
+              Billed by mistake? Undo
+            </Button>
+          </ButtonRow>
+        </>
+      )
     }
-    if (status.feeSchedule.lockedAt) {
+    if (!schedule) {
+      return (
+        <Typography color="text.secondary">Save the amount first.</Typography>
+      )
+    }
+    if (status.houseCount === 0) {
+      return <Typography>Add the houses first, on the Ledger page.</Typography>
+    }
+    if (toBillCount === 0) {
       return (
         <Typography>
-          Saved amount {savedAmount}. {lastSavedText} Dues were generated on{" "}
-          {formatStatusTime(status.feeSchedule.lockedAt)}.
+          Every house already has {year} dues, so there is nobody left to bill.
         </Typography>
       )
     }
     return (
-      <Typography>
-        Saved amount {savedAmount}. {lastSavedText} The amount can still be
-        changed.
-      </Typography>
+      <>
+        <Typography>
+          This adds {savedAmount} to the balance of {houses(toBillCount)},{" "}
+          {formatCents(schedule.amountCents * toBillCount)} in all. Nothing is
+          mailed or charged yet.
+        </Typography>
+        {status.alreadyBilledCount > 0 ? (
+          <Typography>
+            Houses that already have {year} dues: {status.alreadyBilledCount}.
+            They will be left as they are.
+          </Typography>
+        ) : null}
+        <ButtonRow>
+          <Button
+            variant="contained"
+            onClick={() => startDialog("bill")}
+            disabled={isBusy || isEditingAmount}
+          >
+            Bill {houses(toBillCount)} {savedAmount}
+          </Button>
+        </ButtonRow>
+      </>
     )
   }
 
   const renderEmail = () => {
-    if (!status) {
-      return null
-    }
     if (!status.smtpConfigured) {
       return (
+        <Typography color="text.secondary">
+          Email is not set up for this site yet. Print the letters instead.
+        </Typography>
+      )
+    }
+    if (status.emailWaitingCount > 0) {
+      return (
         <Typography>
-          Mass email stays off until SMTP is configured. Printing the bills does
-          not need email.
+          You can also email {houses(status.emailWaitingCount)}. The rest have
+          no email on file, owe nothing, or were already emailed.
         </Typography>
       )
     }
     if (status.emailSentAt) {
       return (
         <Typography>
-          The annual email for {status.year} was sent on{" "}
-          {new Date(status.emailSentAt).toLocaleString()}.
+          Emailed {houses(status.emailSentCount)}, starting{" "}
+          {new Date(status.emailSentAt).toLocaleDateString()}.
         </Typography>
       )
     }
-    let emailIsReady = false
-    if (status.feeSchedule && status.feeSchedule.lockedAt) {
-      emailIsReady = true
+    return (
+      <Typography color="text.secondary">
+        No house that owes money has an email on file.
+      </Typography>
+    )
+  }
+
+  const renderSendStep = () => {
+    if (!isBilled) {
+      return (
+        <Typography color="text.secondary">Bill the houses first.</Typography>
+      )
     }
     return (
-      <Button
-        variant="contained"
-        onClick={() => setIsEmailConfirmOpen(true)}
-        disabled={!emailIsReady || isBusy}
-      >
-        Send annual email
-      </Button>
+      <>
+        <Typography>
+          Print a letter for every house. Each one shows what the house owes
+          and how to pay.
+        </Typography>
+        {renderEmail()}
+        <ButtonRow>
+          <Button component={NextLink} href="/board/bills" variant="contained">
+            Print the letters
+          </Button>
+          {status.smtpConfigured && status.emailWaitingCount > 0 ? (
+            <Button
+              variant="outlined"
+              onClick={() => startDialog("email")}
+              disabled={isBusy}
+            >
+              Email {houses(status.emailWaitingCount)}
+            </Button>
+          ) : null}
+        </ButtonRow>
+      </>
+    )
+  }
+
+  const renderTypedYear = () => {
+    return (
+      <TextField
+        label={`Type ${year} to confirm`}
+        value={typedYear}
+        onChange={(event) => setTypedYear(event.target.value)}
+        margin="normal"
+        autoComplete="off"
+        fullWidth
+      />
     )
   }
 
   return (
     <>
-      {renderYear()}
-      {isLoading ? <LoadingState label="Loading the year" /> : null}
       <ErrorAlert message={errorMessage} />
       <NoticeAlert message={notice} />
-      {renderStatus()}
-      <FormStack
-        onSubmit={handleSaveAmount}
-      >
-        <TextField
-          label="Annual amount"
-          value={amount}
-          onChange={(event) => setAmount(event.target.value)}
-          placeholder="120.25"
-          disabled={!canEditAmount}
-        />
-        <Button type="submit" variant="outlined" disabled={!canEditAmount || isBusy}>
-          Save amount
-        </Button>
-      </FormStack>
-      <FormStack
-        onSubmit={handleGenerate}
-      >
-        <Typography>
-          Generate one dues record for every active house, including houses with
-          no email and no account. Type the year to confirm.
-        </Typography>
-        <FormHint>
-          This cannot be done more than once for a given year.
-        </FormHint>
-        <TextField
-          label="Type the year to confirm"
-          value={confirmationYear}
-          onChange={(event) => setConfirmationYear(event.target.value)}
-          disabled={!canGenerate}
-        />
-        <Button type="submit" variant="contained" disabled={!canGenerate || isBusy}>
-          {generateLabel}
-        </Button>
-      </FormStack>
-      <ButtonRow>
-        {renderEmail()}
-        <Button component={NextLink} href="/board/bills" variant="outlined">
-          Open the bill stack
-        </Button>
-      </ButtonRow>
+      {renderYearPicker()}
+      <Step number={1} title={`Set the ${year} amount`} isDone={Boolean(schedule)}>
+        {renderAmountStep()}
+      </Step>
+      <Step number={2} title="Bill every house" isDone={isBilled}>
+        {renderBillStep()}
+      </Step>
+      <Step number={3} title="Send the letters">
+        {renderSendStep()}
+      </Step>
       <ConfirmDialog
-        open={isEmailConfirmOpen}
-        title="Send the annual email?"
-        body="This emails every house that has a billing email. It can only be sent once for the year."
-        confirmLabel="Send to every house"
+        open={openDialog === "bill"}
+        title={`Bill ${houses(toBillCount)} ${savedAmount} each?`}
+        body={`Their ${year} dues will show as owed. You can undo this until someone pays.`}
+        confirmLabel="Bill them"
         isBusy={isBusy}
-        onConfirm={handleSendEmail}
-        onCancel={() => setIsEmailConfirmOpen(false)}
+        isBlocked={!isYearTyped}
+        onConfirm={() => run(() => generate(year))}
+        onCancel={() => setOpenDialog("")}
+      >
+        {renderTypedYear()}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={openDialog === "undo"}
+        title={`Undo the ${year} dues?`}
+        body="Use this if the amount was wrong. It takes the charge off every house that was billed here, so you can fix the amount and bill again. It only works while nobody has paid."
+        confirmLabel="Undo"
+        isBusy={isBusy}
+        isBlocked={!isYearTyped || !undoReason.trim()}
+        onConfirm={() =>
+          run(() => undo({ confirmationYear: year, reason: undoReason }))
+        }
+        onCancel={() => setOpenDialog("")}
+      >
+        {renderTypedYear()}
+        <TextField
+          label="Reason"
+          value={undoReason}
+          onChange={(event) => setUndoReason(event.target.value)}
+          margin="normal"
+          slotProps={{ htmlInput: { maxLength: 200 } }}
+          fullWidth
+        />
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={openDialog === "email"}
+        title={`Email ${houses(status.emailWaitingCount)}?`}
+        body="Each house gets its balance and its private pay link. No house is emailed twice for the same year."
+        confirmLabel="Send emails"
+        isBusy={isBusy}
+        onConfirm={() => run(sendEmail)}
+        onCancel={() => setOpenDialog("")}
       />
-      <FormHint component="div">
-        <Typography variant="subtitle2" component="h2">
-          How amounts work
-        </Typography>
-        <ul>
-          <li>
-            Save this year&apos;s amount. It can be changed until dues are
-            generated.
-          </li>
-          <li>
-            Generate dues once for every active house. That locks the amount.
-          </li>
-          <li>After that, send the annual email and print the bills.</li>
-        </ul>
-      </FormHint>
     </>
   )
 }
@@ -253,7 +382,9 @@ const AnnualEditor = () => {
       notice={annual.notice}
       saveAmount={annual.saveAmount}
       generate={annual.generate}
+      undo={annual.undo}
       sendEmail={annual.sendEmail}
+      selectYear={annual.selectYear}
     />
   )
 }

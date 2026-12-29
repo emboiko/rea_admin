@@ -3,6 +3,7 @@ import { User } from '@/server/models/User';
 import { HttpError } from '@/server/lib/http';
 import { requireLedgerAccess } from '@/server/lib/auth/guards';
 import { emailAdapter } from '@/server/services/email/emailAdapter';
+import { applySession, sessionOption, withTransaction } from '@/server/lib/withTransaction';
 import { createPayToken } from '@/server/lib/tokens';
 import { getAppUrl } from '@/server/lib/appUrl';
 import { buildAddressKey, formatMailingAddress } from '@/shared/address';
@@ -15,6 +16,7 @@ import {
 import {
   describeAssessment,
   loadFinancialRecords,
+  lockHouseholdLedger,
   summarizeHousehold,
 } from '@/server/lib/ledger/balances';
 
@@ -30,7 +32,7 @@ export const toPublicHousehold = (household) => {
   };
 };
 
-export const toPublicPayment = (payment, includeInternal) => {
+export const toPublicPayment = (payment, includeInternal, emailByUserId = new Map()) => {
   const record = {
     id: String(payment._id),
     amountCents: payment.amountCents,
@@ -39,9 +41,15 @@ export const toPublicPayment = (payment, includeInternal) => {
     paidAt: payment.paidAt ? new Date(payment.paidAt).toISOString() : null,
     failureReason: payment.failureReason || '',
     unappliedCents: payment.unappliedCents || 0,
+    refundedCents: payment.refundedCents || 0,
+    disputedCents: payment.disputedCents || 0,
   };
   if (includeInternal) {
     record.checkNumber = payment.checkNumber || '';
+    record.recordedBy = emailByUserId.get(String(payment.recordedByUserId)) || '';
+    record.voidedAt = payment.voidedAt ? new Date(payment.voidedAt).toISOString() : null;
+    record.voidedBy = emailByUserId.get(String(payment.voidedByUserId)) || '';
+    record.voidReason = payment.voidReason || '';
   }
   return record;
 };
@@ -116,6 +124,34 @@ export const updateHouseholdDetails = async (householdId, input) => {
   return toPublicHousehold(household);
 };
 
+// Only for a house typed in by mistake. A house with any payment or balance keeps its history and stays.
+export const removeHousehold = async (householdId) => {
+  await requireLedgerAccess();
+  const household = await requireActiveHousehold(householdId);
+  await withTransaction(async (session) => {
+    await lockHouseholdLedger(household._id, session);
+    const records = await loadFinancialRecords([household._id], session);
+    const key = String(household._id);
+    const assessments = records.assessmentsByHousehold.get(key);
+    const payments = records.paymentsByHousehold.get(key);
+    if (payments.length > 0) {
+      throw new HttpError(409, 'This house has payments on record, so it cannot be removed.');
+    }
+    if (assessments.some((assessment) => assessment.status !== 'void')) {
+      throw new HttpError(409, 'Void the dues on this house before removing it.');
+    }
+    const login = await applySession(User.findOne({ householdId: household._id, status: 'active' }), session);
+    if (login) {
+      throw new HttpError(409, 'Archive the login on this house before removing it.');
+    }
+    household.status = 'archived';
+    // Frees the address so the house can be entered again correctly.
+    household.addressKey = `${household.addressKey}|removed|${key}`;
+    await household.save(sessionOption(session));
+  });
+  return { removed: true };
+};
+
 export const rotatePayLink = async (householdId) => {
   await requireLedgerAccess();
   const household = await requireActiveHousehold(householdId);
@@ -170,8 +206,21 @@ export const getHouseholdDetail = async (householdId) => {
       officeLabel: activeUser.officeLabel || '',
     };
   }
+  const actorIds = [...assessments, ...payments]
+    .flatMap((record) => [record.recordedByUserId, record.createdByUserId, record.voidedByUserId])
+    .filter(Boolean);
+  const actors = await User.find({ _id: { $in: actorIds } }).select('email').lean();
+  const emailByUserId = new Map(actors.map((actor) => [String(actor._id), actor.email]));
+  const yearByAssessmentId = new Map(
+    assessments.map((assessment) => [String(assessment._id), assessment.year]),
+  );
   const describedAssessments = assessments
-    .map((assessment) => describeAssessment(assessment, succeededPayments))
+    .map((assessment) => ({
+      ...describeAssessment(assessment, succeededPayments),
+      createdAt: new Date(assessment.createdAt).toISOString(),
+      createdBy: emailByUserId.get(String(assessment.createdByUserId)) || '',
+      voidedBy: emailByUserId.get(String(assessment.voidedByUserId)) || '',
+    }))
     .sort((leftItem, rightItem) => rightItem.year - leftItem.year);
   const listedPayments = payments.filter((payment) => {
     if (payment.method !== 'stripe' || payment.status !== 'pending') {
@@ -187,7 +236,18 @@ export const getHouseholdDetail = async (householdId) => {
     emailConfigured: emailAdapter.isConfigured(),
     assessments: describedAssessments,
     payments: listedPayments
-      .map((payment) => toPublicPayment(payment, true))
+      .map((payment) => ({
+        ...toPublicPayment(payment, true, emailByUserId),
+        appliedTo: payment.allocations.map((allocation) => ({
+          year: yearByAssessmentId.get(String(allocation.assessmentId)),
+          amountCents: allocation.amountCents,
+        })),
+        returns: (payment.returns || []).map((item) => ({
+          at: new Date(item.at).toISOString(),
+          refundedCents: item.refundedCents,
+          disputedCents: item.disputedCents,
+        })),
+      }))
       .sort((leftPayment, rightPayment) => {
         return new Date(rightPayment.paidAt || 0) - new Date(leftPayment.paidAt || 0);
       }),
