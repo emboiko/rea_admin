@@ -57,6 +57,10 @@ const sendHouseholdMessage = async (household, year) => {
 };
 
 const householdsWaitingForEmail = async (campaign) => {
+  if (campaign && !campaign.sentHouseholdIds) {
+    // Sent before the app kept a list of houses. Emailing nobody is safer than emailing everyone twice.
+    return [];
+  }
   const alreadySent = new Set((campaign ? campaign.sentHouseholdIds : []).map(String));
   const households = await Household.find({ status: 'active', billingEmail: { $ne: '' } });
   const candidates = households.filter((household) => {
@@ -116,7 +120,7 @@ export const getAnnualStatus = async (yearValue) => {
     alreadyBilledCount,
     year,
     years: billableYears(),
-    emailSentCount: campaign ? campaign.sentHouseholdIds.length : 0,
+    emailSentCount: campaign && campaign.sentHouseholdIds ? campaign.sentHouseholdIds.length : campaign?.sentCount || 0,
     emailWaitingCount: waiting.length,
     feeSchedule,
     emailSentAt,
@@ -146,7 +150,7 @@ export const sendAnnualEmail = async (input) => {
     { year },
     { $setOnInsert: { year, sentAt: new Date(), sentByUserId: actor._id } },
     { upsert: true, returnDocument: 'after' },
-  );
+  ).lean();
   const waiting = await householdsWaitingForEmail(campaign);
   if (waiting.length === 0) {
     throw new HttpError(409, 'Every house with a billing email and a balance has already been emailed for that year.');

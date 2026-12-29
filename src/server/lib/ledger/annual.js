@@ -116,6 +116,17 @@ export const undoAnnualAssessments = async (input) => {
       }),
       session,
     );
+    if (assessments.length === 0) {
+      const annualCharges = { year, kind: 'annual' };
+      const wasTracked = await applySession(Assessment.exists({ ...annualCharges, generatedAt: { $ne: null } }), session);
+      const hasCharges = await applySession(Assessment.exists({ ...annualCharges, status: { $ne: 'void' } }), session);
+      if (hasCharges && !wasTracked) {
+        throw new HttpError(
+          409,
+          'This year was billed before the app could undo it. Void the dues on each house instead.',
+        );
+      }
+    }
     const assessmentIds = assessments.map((assessment) => assessment._id);
     // Touching every house first makes a payment that lands at the same moment conflict instead of slipping past the check.
     await Household.updateMany(
