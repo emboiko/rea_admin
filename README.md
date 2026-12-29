@@ -27,7 +27,7 @@ Fill in `.env.local`:
 | `MAIL_FROM`                          | From address. Required together with `SMTP_URL`.                                                                                                                                                                    |
 | `ASSOCIATION_TIME_ZONE`              | Optional, `America/New_York` by default. Decides when the current dues year turns over, because hosts usually run in UTC. |
 | `STRIPE_PAYMENT_METHODS` | Comma list of `us_bank_account` and `card`. Both by default. |
-| `EMAIL_ALLOWLIST` | Comma list of the only addresses the site may email. Set it on a test site. Leave it empty in production. |
+| `EMAIL_ALLOWLIST` | Comma list of the only addresses the site may email. With a Stripe test key, an empty list means nobody is emailed. With a live key or no key, an empty list means no limit, so leave it empty in production. |
 | `NEXT_PUBLIC_SITE_NOTICE` | Banner text for a test site, such as `Test site. No real money.` |
 | `BOOTSTRAP_PRESIDENT_EMAIL`          | First president. Used once.                                                                                                                                                                                         |
 | `BOOTSTRAP_PRESIDENT_PASSWORD`       | At least 10 characters. Remove it after the script succeeds.                                                                                                                                                        |
@@ -54,6 +54,7 @@ npm start
 export MONGODB_URI='mongodb://127.0.0.1:27017/rea_test?replicaSet=rs0' STRIPE_SECRET_KEY=sk_test_x \
   NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_x STRIPE_WEBHOOK_SECRET=whsec_test \
   SMTP_URL=smtp://127.0.0.1:2525 MAIL_FROM=dues@example.com SESSION_SECRET=0123456789012345678901234567890123456789 \
+  EMAIL_ALLOWLIST=house@example.com,resident@example.com \
   BOOTSTRAP_PRESIDENT_EMAIL=pres@example.com BOOTSTRAP_PRESIDENT_PASSWORD=password1234
 npm run build && node scripts/bootstrapPresident.js
 node test/integration/fakes.cjs &
