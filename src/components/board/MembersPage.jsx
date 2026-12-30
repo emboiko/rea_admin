@@ -7,6 +7,7 @@ import TextField from "@mui/material/TextField"
 import ToggleButton from "@mui/material/ToggleButton"
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup"
 import Typography from "@mui/material/Typography"
+import NextLink from "next/link"
 import { styled } from "@mui/material/styles"
 import { useSession } from "@/client/state/SessionProvider"
 import { useMembers } from "@/client/state/useMembers"
@@ -44,29 +45,47 @@ const MemberList = styled("ul")(({ theme }) => ({
   borderRadius: theme.shape.borderRadius,
 }))
 
+const MemberRow = styled("li")(({ theme }) => ({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  borderBottom: `1px solid ${theme.vars.palette.divider}`,
+  "&:last-child": {
+    borderBottom: 0,
+  },
+}))
+
+const MemberHouse = styled("span")(({ theme }) => ({
+  padding: theme.spacing(1.25, 1.5),
+  color: theme.vars.palette.text.secondary,
+  fontSize: theme.typography.body2.fontSize,
+  "& a": {
+    color: theme.vars.palette.primary.main,
+    fontWeight: 600,
+  },
+}))
+
 const MemberOption = styled("button")(({ theme }) => ({
   display: "flex",
   flexDirection: "column",
   alignItems: "flex-start",
   gap: theme.spacing(0.25),
-  width: "100%",
+  flex: "1 1 14rem",
+  minWidth: 0,
+  overflowWrap: "anywhere",
   margin: 0,
   padding: theme.spacing(1.25, 1.5),
   border: 0,
-  borderBottom: `1px solid ${theme.vars.palette.divider}`,
   borderRadius: 0,
   backgroundColor: "transparent",
   color: theme.vars.palette.text.primary,
   textAlign: "left",
   cursor: "pointer",
   font: "inherit",
-  "&:last-child": {
-    borderBottom: 0,
-  },
   "&:hover": {
     backgroundColor: theme.vars.palette.action.hover,
   },
-  '&[aria-selected="true"]': {
+  '&[aria-pressed="true"]': {
     backgroundColor: theme.vars.palette.action.selected,
   },
 }))
@@ -106,7 +125,7 @@ const matchesMemberSearch = (member, query) => {
   if (!query) {
     return true
   }
-  const haystack = `${member.email} ${roleLabel(member.role)} ${member.officeLabel || ""}`
+  const haystack = `${member.email} ${roleLabel(member.role)} ${member.officeLabel || ""} ${member.houseAddress}`
   return haystack.toLowerCase().includes(query)
 }
 
@@ -286,21 +305,29 @@ const AccountsPanel = ({
       )
     }
     return (
-      <MemberList role="listbox" aria-label={listLabel}>
+      <MemberList aria-label={listLabel}>
         {visibleMembers.map((member) => {
           const isSelected = member.id === selectedMemberId
           return (
-            <li key={member.id} role="none">
+            <MemberRow key={member.id}>
               <MemberOption
                 type="button"
-                role="option"
-                aria-selected={isSelected}
+                aria-pressed={isSelected}
                 onClick={() => setSelectedMemberId(member.id)}
               >
                 <span>{member.email}</span>
                 <MemberMeta>{memberMeta(member)}</MemberMeta>
               </MemberOption>
-            </li>
+              <MemberHouse>
+                {member.houseAddress ? (
+                  <NextLink href={`/board/households/${member.householdId}`}>
+                    {member.houseAddress}
+                  </NextLink>
+                ) : (
+                  "No house"
+                )}
+              </MemberHouse>
+            </MemberRow>
           )
         })}
       </MemberList>
@@ -380,7 +407,7 @@ const AccountsPanel = ({
       {renderIntro()}
       <TextField
         label={searchLabel}
-        placeholder="Email, role, or label"
+        placeholder="Email, role, label, or house"
         value={memberSearch}
         onChange={(event) => setMemberSearch(event.target.value)}
         size="small"

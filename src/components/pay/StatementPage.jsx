@@ -7,7 +7,7 @@ import Typography from '@mui/material/Typography';
 import NextLink from 'next/link';
 import { useSession } from '@/client/state/SessionProvider';
 import { useStatement } from '@/client/state/useStatement';
-import { ErrorAlert, FormStack, LoadingState, NoticeAlert, PageMain } from '@/components/layout/PageFrame';
+import { ConfirmDialog, ErrorAlert, FormHint, FormStack, LoadingState, NoticeAlert, PageMain } from '@/components/layout/PageFrame';
 import { StatementDetails } from '@/components/pay/StatementDetails';
 
 export const StatementPage = ({ payToken }) => {
@@ -20,6 +20,8 @@ export const StatementPage = ({ payToken }) => {
   const [passwordAgain, setPasswordAgain] = useState('');
   const [isPaying, setIsPaying] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isConfirmingHouse, setIsConfirmingHouse] = useState(false);
+  const isBoard = Boolean(user) && user.role !== 'resident';
 
   const handlePay = async (amount) => {
     setIsPaying(true);
@@ -72,8 +74,30 @@ export const StatementPage = ({ payToken }) => {
     }
   };
 
+  const handleLink = async () => {
+    setIsSaving(true);
+    await linkToLogin();
+    await refreshSession();
+    setIsSaving(false);
+    setIsConfirmingHouse(false);
+  };
+
+  const renderBoardHint = () => {
+    if (!isBoard || user.householdId === statement.household.id) {
+      return null;
+    }
+    return (
+      <FormHint variant="body2" component="p">
+        This is the page the homeowner sees. <NextLink href={`/board/households/${statement.household.id}`}>Back to this house in the ledger</NextLink>
+      </FormHint>
+    );
+  };
+
   const renderAccountOffer = () => {
     if (!statement) {
+      return null;
+    }
+    if (user && (user.householdId || statement.hasActiveLogin)) {
       return null;
     }
     if (statement.hasActiveLogin) {
@@ -83,22 +107,32 @@ export const StatementPage = ({ payToken }) => {
         </Typography>
       );
     }
-    if (user && user.householdId) {
-      return null;
-    }
     if (user) {
       return (
         <FormStack
-          onSubmit={async (event) => {
+          onSubmit={(event) => {
             event.preventDefault();
-            await linkToLogin();
-            await refreshSession();
+            setIsConfirmingHouse(true);
           }}
         >
-          <Typography>You are signed in as {user.email}. If this is your own house, you can add it to that login.</Typography>
+          <Typography variant="h6" component="h2">
+            Do you live here?
+          </Typography>
+          <Typography>
+            You are signed in as {user.email}, and that login has no house yet. If {statement.household.mailingAddress} is your own home, add it, and your balance will be under Your dues. If you are only looking, leave this alone.
+          </Typography>
           <Button type="submit" variant="outlined">
-            This is my house
+            Add my home to my login
           </Button>
+          <ConfirmDialog
+            open={isConfirmingHouse}
+            title="Is this your own home?"
+            body={`This ties ${statement.household.mailingAddress} to ${user.email}. A login can have only one house, and a house can have only one login.`}
+            confirmLabel="Yes, I live here"
+            isBusy={isSaving}
+            onConfirm={handleLink}
+            onCancel={() => setIsConfirmingHouse(false)}
+          />
         </FormStack>
       );
     }
@@ -127,6 +161,7 @@ export const StatementPage = ({ payToken }) => {
     }
     return (
       <>
+        {renderBoardHint()}
         <StatementDetails statement={statement} onPay={handlePay} isPaying={isPaying} />
         {renderAccountOffer()}
       </>
