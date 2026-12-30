@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parsePaymentMethods } from './onlinePayments.js';
+import { isOnlinePaymentOn, parsePaymentMethods } from './onlinePayments.js';
+
+describe('isOnlinePaymentOn', () => {
+  it('is off unless it is turned on by name', () => {
+    for (const value of [undefined, '', 'off', 'false', '1', 'true']) {
+      assert.equal(isOnlinePaymentOn(value), false, String(value));
+    }
+    assert.equal(isOnlinePaymentOn(' On '), true);
+  });
+});
 
 describe('parsePaymentMethods', () => {
   it('offers both by default', () => {

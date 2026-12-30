@@ -66,7 +66,7 @@ export const useHousehold = (householdId) => {
         return false;
       }
     },
-    rotateLink: () => runAction(() => householdService.rotateLink(householdId), 'Pay link replaced. Old letters no longer work.'),
+    rotateLink: () => runAction(() => householdService.rotateLink(householdId), 'Private link replaced. Old letters no longer work.'),
     archiveLogin: () => runAction(() => householdService.archiveLogin(householdId), 'Login archived.'),
     resendEmail: () => runAction(() => householdService.resendEmail(householdId), 'Email sent.'),
   };

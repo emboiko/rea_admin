@@ -7,7 +7,7 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import { styled } from '@mui/material/styles';
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from '@stripe/react-stripe-js';
-import { loadStripe } from '@stripe/stripe-js';
+import { loadStripe } from '@stripe/stripe-js/pure';
 import { duesLine } from '@/shared/duesLabel';
 import { formatCents } from '@/shared/money';
 import { ButtonRow, ErrorAlert, FormStack } from '@/components/layout/PageFrame';
@@ -57,6 +57,8 @@ export const StatementDetails = ({ statement, onPay, isPaying }) => {
   const [loadError, setLoadError] = useState('');
   const isBusy = isPaying || isOpening;
 
+  const takesOnlinePayments = statement.takesOnlinePayments && Boolean(publishableKey);
+
   const handlePay = async (amount) => {
     setLoadError('');
     setIsOpening(true);
@@ -100,12 +102,8 @@ export const StatementDetails = ({ statement, onPay, isPaying }) => {
         </Typography>
       );
     }
-    if (!statement.stripeConfigured || !publishableKey) {
-      return (
-        <Typography>
-          Online payment is not available yet. You can pay by check.
-        </Typography>
-      );
+    if (!takesOnlinePayments) {
+      return null;
     }
     if (clientSecret) {
       return null;
@@ -154,9 +152,21 @@ export const StatementDetails = ({ statement, onPay, isPaying }) => {
       return null;
     }
     const takesBank = statement.paymentMethods.includes('us_bank_account');
+    if (!takesOnlinePayments) {
+      return (
+        <>
+          <Typography variant="h6" component="h2">
+            How to pay
+          </Typography>
+          <Typography>
+            Mail a check made out to {CHECK_PAYEE} to {CHECK_ADDRESS}. Write {statement.household.mailingAddress} on it. The board records it here when it arrives.
+          </Typography>
+        </>
+      );
+    }
     return (
       <Typography color="text.secondary">
-        {statement.stripeConfigured && takesBank ? 'A payment from your bank account takes about 4 business days to clear. ' : ''}
+        {takesBank ? 'A payment from your bank account takes about 4 business days to clear. ' : ''}
         To pay by check, make it out to {CHECK_PAYEE} and mail it to {CHECK_ADDRESS}. Write {statement.household.mailingAddress} on it.
       </Typography>
     );

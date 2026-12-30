@@ -1,11 +1,12 @@
 import { createTransport } from 'nodemailer';
 import { isEmailLimited, isTestStripeKey, mayEmail, parseEmailAllowlist } from '@/shared/emailAllowlist';
+import { isPracticeSite } from '@/shared/practiceSite';
 import { HttpError } from '@/server/lib/http';
 
 let transporter;
 
 const allowlist = () => parseEmailAllowlist(process.env.EMAIL_ALLOWLIST);
-const isTestSite = () => isTestStripeKey(process.env.STRIPE_SECRET_KEY);
+const isTestSite = () => isTestStripeKey(process.env.STRIPE_SECRET_KEY) || isPracticeSite(process.env);
 
 const getTransporter = () => {
   if (!process.env.SMTP_URL || !process.env.MAIL_FROM) {

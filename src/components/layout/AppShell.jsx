@@ -44,7 +44,11 @@ const hasLedgerAccess = (user) => {
 
 export const AppShell = ({ children }) => {
   const router = useRouter()
-  const siteNotice = process.env.NEXT_PUBLIC_SITE_NOTICE || ""
+  const isPracticeSite = process.env.NEXT_PUBLIC_PRACTICE_SITE === "on"
+  let siteNotice = process.env.NEXT_PUBLIC_SITE_NOTICE || ""
+  if (isPracticeSite && !siteNotice) {
+    siteNotice = "Practice site. The houses, names, and amounts are made up."
+  }
   const { user, isReady, signOut } = useSession()
 
   const handleSignOut = async () => {
@@ -62,6 +66,9 @@ export const AppShell = ({ children }) => {
         <NavLink href="/board/annual">Annual dues</NavLink>
         <NavLink href="/board/bills">Print bills</NavLink>
         <NavLink href="/board/members">Members</NavLink>
+        {isPracticeSite ? (
+          <NavLink href="/board/suggestions">Suggestions</NavLink>
+        ) : null}
       </>
     )
   }

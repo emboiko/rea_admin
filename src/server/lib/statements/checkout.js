@@ -18,8 +18,8 @@ import { toPublicHousehold } from '@/server/lib/households/households';
 const MINIMUM_ONLINE_CENTS = 100;
 
 export const startCheckout = async (householdId, input = {}) => {
-  if (!stripeAdapter.isConfigured()) {
-    throw new HttpError(503, 'Online payment is not available yet.');
+  if (!stripeAdapter.canTakePayments()) {
+    throw new HttpError(503, 'This site does not take online payments. Please pay by check.');
   }
   const openFees = await loadOpenFees(householdId);
   if (openFees.length === 0) {

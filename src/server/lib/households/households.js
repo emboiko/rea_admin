@@ -94,7 +94,7 @@ export const createHousehold = async (input) => {
     return toPublicHousehold(household);
   } catch (error) {
     if (isDuplicatePayToken(error)) {
-      throw new HttpError(409, 'Could not create a pay link. Try again.');
+      throw new HttpError(409, 'Could not create a private link. Try again.');
     }
     if (error && error.code === 11000) {
       throw new HttpError(409, 'A house with that address and lot already exists.');
@@ -161,7 +161,7 @@ export const rotatePayLink = async (householdId) => {
     await household.save();
   } catch (error) {
     if (isDuplicatePayToken(error)) {
-      throw new HttpError(409, 'Could not create a pay link. Try again.');
+      throw new HttpError(409, 'Could not create a private link. Try again.');
     }
     throw error;
   }

@@ -89,7 +89,7 @@ export const LandingPage = () => {
         variant="contained"
         size="large"
       >
-        Pay your dues
+        See what you owe
       </PayButton>
     </Hero>
   )

@@ -203,9 +203,9 @@ const paymentMethodLabel = (method) => {
 const mailActionCopy = (actionName) => {
   if (actionName === "replace-link") {
     return {
-      title: "Replace the pay link?",
+      title: "Replace the private link?",
       body: "The current invoice URL and QR code will stop working. Print a new invoice before you mail it.",
-      confirmLabel: "Replace pay link",
+      confirmLabel: "Replace private link",
     }
   }
   if (actionName === "archive-login") {
@@ -467,7 +467,7 @@ const HouseholdForm = ({
       }, 2000)
     } catch {
       setIsPayLinkCopied(false)
-      setCopyErrorMessage("The pay link could not be copied.")
+      setCopyErrorMessage("The private link could not be copied.")
     }
   }
 
@@ -813,7 +813,7 @@ const HouseholdForm = ({
                 color="warning"
                 onClick={() => setPendingAction("replace-link")}
               >
-                Replace pay link
+                Replace private link
               </Button>
               <Typography variant="body2" color="text.secondary">
                 Stops the current letter and QR code. Print a new letter before

@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 import { Household } from '@/server/models/Household';
 import { requireLedgerAccess } from '@/server/lib/auth/guards';
 import { getAppUrl } from '@/server/lib/appUrl';
+import { stripeAdapter } from '@/server/services/stripe/stripeAdapter';
 import { formatMailingAddress } from '@/shared/address';
 import { loadFinancialRecords, summarizeHousehold } from '@/server/lib/ledger/balances';
 
@@ -20,6 +21,7 @@ export const buildBill = async (household, assessments, payments, appUrl) => {
     openFees: summary.openFees,
     totalOwedCents: summary.totalOwedCents,
     payUrl,
+    takesOnlinePayments: stripeAdapter.canTakePayments(),
     qrCodeDataUrl,
   };
 };

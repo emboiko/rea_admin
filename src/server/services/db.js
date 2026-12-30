@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
 import { Assessment } from '@/server/models/index';
+import { preparePracticeSite } from '@/server/services/practice/preparePracticeSite';
+import { isPracticeSite } from '@/shared/practiceSite';
 
 const globalCache = globalThis;
 
@@ -17,6 +19,9 @@ const dropRetiredIndex = async () => {
 const openConnection = async () => {
   const connection = await mongoose.connect(process.env.MONGODB_URI);
   await dropRetiredIndex();
+  if (isPracticeSite(process.env)) {
+    await preparePracticeSite();
+  }
   return connection;
 };
 
