@@ -35,5 +35,16 @@ export const useAccount = () => {
     }
   };
 
-  return { statement, isLoading, errorMessage, pay };
+  const removeHouse = async () => {
+    setErrorMessage('');
+    try {
+      await accountService.removeHouse();
+      return true;
+    } catch (error) {
+      setErrorMessage(error.message);
+      return false;
+    }
+  };
+
+  return { statement, isLoading, errorMessage, pay, removeHouse };
 };
