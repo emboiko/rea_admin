@@ -11,7 +11,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test src/shared/money.test.js src/shared/payLink.test.js src/server/lib/tokens.test.js",
+    "test": "node --test src/shared/money.test.js src/shared/payLink.test.js src/shared/dates.test.js src/shared/emailAllowlist.test.js src/shared/onlinePayments.test.js src/shared/practiceSite.test.js src/shared/practiceData.test.js src/server/lib/tokens.test.js",
+    "test:integration": "node --test test/integration/ledger.test.mjs",
+    "test:practice": "node --test test/integration/practice.test.mjs",
     "bootstrap:president": "node --env-file=.env.local scripts/bootstrapPresident.js"
   },
   "dependencies": {

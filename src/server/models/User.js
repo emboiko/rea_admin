@@ -11,6 +11,7 @@ const userSchema = new mongoose.Schema(
     },
     officeLabel: { type: String, default: '', trim: true },
     householdId: { type: mongoose.Schema.Types.ObjectId, ref: 'Household' },
+    sessionVersion: { type: Number, default: 0 },
     status: { type: String, enum: ['active', 'archived'], default: 'active' },
   },
   { timestamps: true },

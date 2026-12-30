@@ -1,7 +1,9 @@
+import { Household } from '@/server/models/Household';
 import { User } from '@/server/models/User';
 import { HttpError } from '@/server/lib/http';
 import { requireLedgerAccess, requirePresident, toPublicUser } from '@/server/lib/auth/guards';
 import { optionalText, requireObjectId } from '@/server/lib/validation';
+import { formatMailingAddress } from '@/shared/address';
 import { sessionOption, withTransaction } from '@/server/lib/withTransaction';
 
 const requireActiveTarget = async (userId) => {
@@ -12,16 +14,31 @@ const requireActiveTarget = async (userId) => {
   return target;
 };
 
+const withHouses = async (users) => {
+  const houseIds = users.map((user) => user.householdId).filter(Boolean);
+  const households = await Household.find({ _id: { $in: houseIds }, status: 'active' }).lean();
+  const addressById = new Map(
+    households.map((household) => [
+      String(household._id),
+      formatMailingAddress(household.streetAddress, household.lotNumber),
+    ]),
+  );
+  return users.map((user) => ({
+    ...toPublicUser(user),
+    houseAddress: addressById.get(String(user.householdId)) || '',
+  }));
+};
+
 export const listMembers = async () => {
   await requireLedgerAccess();
   const users = await User.find({ status: 'active' }).sort({ role: 1, email: 1 });
-  return users.map((user) => toPublicUser(user));
+  return withHouses(users);
 };
 
 export const listArchivedMembers = async () => {
   await requireLedgerAccess();
   const users = await User.find({ status: 'archived' }).sort({ role: 1, email: 1 });
-  return users.map((user) => toPublicUser(user));
+  return withHouses(users);
 };
 
 export const promoteMember = async ({ userId }) => {

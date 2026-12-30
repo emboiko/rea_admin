@@ -1,4 +1,5 @@
 import { duesLine } from "@/shared/duesLabel"
+import { CHECK_ADDRESS, CHECK_PAYEE } from "@/shared/association"
 import { formatCents } from "@/shared/money"
 import styles from "@/components/board/printBills.module.css"
 
@@ -18,6 +19,38 @@ const renderLines = (bill) => {
   ))
 }
 
+const renderHowToPay = (bill) => {
+  if (bill.takesOnlinePayments) {
+    return (
+      <>
+        <p className={styles.payIntro}>
+          Pay online at this address, or scan the code.
+        </p>
+        <p className={styles.payUrl}>{bill.payUrl}</p>
+        <p>
+          Or mail a check made out to {CHECK_PAYEE} to {CHECK_ADDRESS}. Write
+          your address on the check.
+        </p>
+      </>
+    )
+  }
+  return (
+    <>
+      {bill.totalOwedCents > 0 ? (
+        <p className={styles.payIntro}>
+          Please mail a check made out to {CHECK_PAYEE} to {CHECK_ADDRESS}.
+          Write your address on the check.
+        </p>
+      ) : null}
+      <p className={styles.payIntro}>
+        To see your balance and past payments, go to this address or scan the
+        code.
+      </p>
+      <p className={styles.payUrl}>{bill.payUrl}</p>
+    </>
+  )
+}
+
 export const BillSheet = ({ bill, printOnly }) => {
   let billClassName = styles.bill
   if (printOnly) {
@@ -31,17 +64,14 @@ export const BillSheet = ({ bill, printOnly }) => {
           <p>{bill.occupantName}</p>
           <p>{bill.mailingAddress}</p>
           <p>Total due {formatCents(bill.totalOwedCents)}</p>
-          <p className={styles.payIntro}>
-            Pay online at this address, or scan the code.
-          </p>
-          <p className={styles.payUrl}>{bill.payUrl}</p>
+          {renderHowToPay(bill)}
         </div>
         {/* Data-URL QR codes are generated for this print job and are not remote images. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           className={styles.qr}
           src={bill.qrCodeDataUrl}
-          alt="QR code for this house's payment link"
+          alt="QR code for this house's private page"
         />
       </header>
       <br />

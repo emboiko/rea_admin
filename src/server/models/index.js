@@ -5,6 +5,9 @@ import '@/server/models/Assessment';
 import '@/server/models/Payment';
 import '@/server/models/EmailCampaign';
 import '@/server/models/LoginAttempt';
+import '@/server/models/PasswordReset';
+import '@/server/models/PracticeMark';
+import '@/server/models/Suggestion';
 
 export { Household } from '@/server/models/Household';
 export { User } from '@/server/models/User';
@@ -13,3 +16,6 @@ export { Assessment } from '@/server/models/Assessment';
 export { Payment } from '@/server/models/Payment';
 export { EmailCampaign } from '@/server/models/EmailCampaign';
 export { LoginAttempt } from '@/server/models/LoginAttempt';
+export { PasswordReset } from '@/server/models/PasswordReset';
+export { PracticeMark } from '@/server/models/PracticeMark';
+export { Suggestion } from '@/server/models/Suggestion';

@@ -51,20 +51,16 @@ export const withTransaction = async (work) => {
   if (transactionsUnavailable) {
     return work(null);
   }
-  const session = await mongoose.startSession();
   try {
-    let result;
-    await session.withTransaction(async () => {
-      result = await work(session);
+    // connection.transaction also resets document state when the driver retries, so a retried save is not skipped.
+    return await mongoose.connection.transaction(async (session) => {
+      return work(session);
     });
-    return result;
   } catch (error) {
     if (!isUnsupportedTransaction(error)) {
       throw error;
     }
     transactionsUnavailable = true;
     return work(null);
-  } finally {
-    await session.endSession();
   }
 };

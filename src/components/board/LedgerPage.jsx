@@ -5,6 +5,7 @@ import Button from "@mui/material/Button"
 import Table from "@mui/material/Table"
 import TableBody from "@mui/material/TableBody"
 import TableCell from "@mui/material/TableCell"
+import TableContainer from "@mui/material/TableContainer"
 import TableHead from "@mui/material/TableHead"
 import TableRow from "@mui/material/TableRow"
 import TextField from "@mui/material/TextField"
@@ -68,7 +69,7 @@ const LedgerTable = () => {
   const [searchQuery, setSearchQuery] = useState("")
 
   const normalizedQuery = searchQuery.trim().toLowerCase()
-  const visibleRows = rows.filter((row) => {
+  const visibleRows = (rows || []).filter((row) => {
     return matchesHouseSearch(row, normalizedQuery)
   })
 
@@ -116,6 +117,9 @@ const LedgerTable = () => {
   if (isLoading) {
     return <LoadingState label="Loading the ledger" />
   }
+  if (!rows) {
+    return <ErrorAlert message={errorMessage} />
+  }
 
   return (
     <>
@@ -145,18 +149,20 @@ const LedgerTable = () => {
           </Button>
         </ToolbarActions>
       </ToolbarRow>
-      <Table>
-        <TableHead>
-          <TableRow>
-            <TableCell>House</TableCell>
-            <TableCell>Occupant/Owner</TableCell>
-            <TableCell>Amount owed</TableCell>
-            <TableCell>Years outstanding</TableCell>
-            <TableCell>Oldest outstanding year</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>{renderRows()}</TableBody>
-      </Table>
+      <TableContainer>
+        <Table>
+          <TableHead>
+            <TableRow>
+              <TableCell>House</TableCell>
+              <TableCell>Occupant/Owner</TableCell>
+              <TableCell>Amount owed</TableCell>
+              <TableCell>Years outstanding</TableCell>
+              <TableCell>Oldest outstanding year</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>{renderRows()}</TableBody>
+        </Table>
+      </TableContainer>
     </>
   )
 }

@@ -6,7 +6,7 @@ export const GET = handleRoute(async () => {
   return new Response(csv, {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': 'attachment; filename="delinquency.csv"',
+      'Content-Disposition': 'attachment; filename="ledger.csv"',
     },
   });
 });

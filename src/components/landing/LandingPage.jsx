@@ -1,11 +1,15 @@
 "use client"
 
+import Button from "@mui/material/Button"
+import NextLink from "next/link"
 import Typography from "@mui/material/Typography"
 import { styled } from "@mui/material/styles"
+import { useSession } from "@/client/state/SessionProvider"
 
 const Hero = styled("section")(({ theme }) => ({
   position: "relative",
   display: "flex",
+  flexDirection: "column",
   alignItems: "center",
   justifyContent: "center",
   minHeight: "calc(100svh - 64px)",
@@ -67,7 +71,25 @@ const HeroTitle = styled(Typography)(({ theme }) => ({
   },
 }))
 
+const PayButton = styled(Button)({
+  position: "relative",
+  zIndex: 1,
+})
+
+// A signed-in person goes to their own page, never to a letter that was opened earlier in this browser.
+const startingPoint = (user) => {
+  if (user && user.householdId) {
+    return { href: "/account", label: "See what you owe" }
+  }
+  if (user && user.role !== "resident") {
+    return { href: "/board", label: "Open the ledger" }
+  }
+  return { href: "/pay", label: "See what you owe" }
+}
+
 export const LandingPage = () => {
+  const { user } = useSession()
+  const { href, label } = startingPoint(user)
   return (
     <Hero>
       <HeroPhoto aria-hidden="true" />
@@ -75,6 +97,14 @@ export const LandingPage = () => {
       <HeroTitle variant="h3" component="h1">
         Redfield Estates Association Portal
       </HeroTitle>
+      <PayButton
+        component={NextLink}
+        href={href}
+        variant="contained"
+        size="large"
+      >
+        {label}
+      </PayButton>
     </Hero>
   )
 }

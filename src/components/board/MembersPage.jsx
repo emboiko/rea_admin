@@ -7,12 +7,14 @@ import TextField from "@mui/material/TextField"
 import ToggleButton from "@mui/material/ToggleButton"
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup"
 import Typography from "@mui/material/Typography"
+import NextLink from "next/link"
 import { styled } from "@mui/material/styles"
 import { useSession } from "@/client/state/SessionProvider"
 import { useMembers } from "@/client/state/useMembers"
 import { BoardGate } from "@/components/board/BoardGate"
 import {
   ButtonRow,
+  ConfirmDialog,
   ErrorAlert,
   FormHint,
   FormStack,
@@ -43,29 +45,47 @@ const MemberList = styled("ul")(({ theme }) => ({
   borderRadius: theme.shape.borderRadius,
 }))
 
+const MemberRow = styled("li")(({ theme }) => ({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  borderBottom: `1px solid ${theme.vars.palette.divider}`,
+  "&:last-child": {
+    borderBottom: 0,
+  },
+}))
+
+const MemberHouse = styled("span")(({ theme }) => ({
+  padding: theme.spacing(1.25, 1.5),
+  color: theme.vars.palette.text.secondary,
+  fontSize: theme.typography.body2.fontSize,
+  "& a": {
+    color: theme.vars.palette.primary.main,
+    fontWeight: 600,
+  },
+}))
+
 const MemberOption = styled("button")(({ theme }) => ({
   display: "flex",
   flexDirection: "column",
   alignItems: "flex-start",
   gap: theme.spacing(0.25),
-  width: "100%",
+  flex: "1 1 14rem",
+  minWidth: 0,
+  overflowWrap: "anywhere",
   margin: 0,
   padding: theme.spacing(1.25, 1.5),
   border: 0,
-  borderBottom: `1px solid ${theme.vars.palette.divider}`,
   borderRadius: 0,
   backgroundColor: "transparent",
   color: theme.vars.palette.text.primary,
   textAlign: "left",
   cursor: "pointer",
   font: "inherit",
-  "&:last-child": {
-    borderBottom: 0,
-  },
   "&:hover": {
     backgroundColor: theme.vars.palette.action.hover,
   },
-  '&[aria-selected="true"]': {
+  '&[aria-pressed="true"]': {
     backgroundColor: theme.vars.palette.action.selected,
   },
 }))
@@ -105,8 +125,33 @@ const matchesMemberSearch = (member, query) => {
   if (!query) {
     return true
   }
-  const haystack = `${member.email} ${roleLabel(member.role)} ${member.officeLabel || ""}`
+  const haystack = `${member.email} ${roleLabel(member.role)} ${member.officeLabel || ""} ${member.houseAddress}`
   return haystack.toLowerCase().includes(query)
+}
+
+const accountActionCopy = (actionName, email) => {
+  if (actionName === "promote") {
+    return {
+      title: "Promote to the board?",
+      body: `${email} will be able to see every house, record payments, and generate dues.`,
+      confirmLabel: "Promote",
+    }
+  }
+  if (actionName === "demote") {
+    return {
+      title: "Remove from the board?",
+      body: `${email} will only be able to see their own house. Their office label is cleared.`,
+      confirmLabel: "Demote",
+    }
+  }
+  if (actionName === "archive") {
+    return {
+      title: "Archive this login?",
+      body: `${email} will no longer be able to sign in. You can restore it from the Archived list.`,
+      confirmLabel: "Archive login",
+    }
+  }
+  return { title: "", body: "", confirmLabel: "" }
 }
 
 const AccountsPanel = ({
@@ -121,6 +166,8 @@ const AccountsPanel = ({
   const [accountView, setAccountView] = useState("active")
   const [memberSearch, setMemberSearch] = useState("")
   const [selectedMemberId, setSelectedMemberId] = useState("")
+  const [pendingAction, setPendingAction] = useState("")
+  const [isBusy, setIsBusy] = useState(false)
 
   let roster = members
   let heading = "Accounts"
@@ -199,6 +246,37 @@ const AccountsPanel = ({
     }
   }
 
+  const handleConfirm = async () => {
+    setIsBusy(true)
+    if (pendingAction === "promote") {
+      await handlePromote()
+    }
+    if (pendingAction === "demote") {
+      await handleDemote()
+    }
+    if (pendingAction === "archive") {
+      await handleArchive()
+    }
+    setIsBusy(false)
+    setPendingAction("")
+  }
+
+  const renderConfirm = () => {
+    const email = selectedMember ? selectedMember.email : ""
+    const copy = accountActionCopy(pendingAction, email)
+    return (
+      <ConfirmDialog
+        open={Boolean(pendingAction)}
+        title={copy.title}
+        body={copy.body}
+        confirmLabel={copy.confirmLabel}
+        isBusy={isBusy}
+        onConfirm={handleConfirm}
+        onCancel={() => setPendingAction("")}
+      />
+    )
+  }
+
   const renderIntro = () => {
     if (accountView !== "archived" || archivedMembers.length === 0) {
       return null
@@ -227,21 +305,29 @@ const AccountsPanel = ({
       )
     }
     return (
-      <MemberList role="listbox" aria-label={listLabel}>
+      <MemberList aria-label={listLabel}>
         {visibleMembers.map((member) => {
           const isSelected = member.id === selectedMemberId
           return (
-            <li key={member.id} role="none">
+            <MemberRow key={member.id}>
               <MemberOption
                 type="button"
-                role="option"
-                aria-selected={isSelected}
+                aria-pressed={isSelected}
                 onClick={() => setSelectedMemberId(member.id)}
               >
                 <span>{member.email}</span>
                 <MemberMeta>{memberMeta(member)}</MemberMeta>
               </MemberOption>
-            </li>
+              <MemberHouse>
+                {member.houseAddress ? (
+                  <NextLink href={`/board/households/${member.householdId}`}>
+                    {member.houseAddress}
+                  </NextLink>
+                ) : (
+                  "No house"
+                )}
+              </MemberHouse>
+            </MemberRow>
           )
         })}
       </MemberList>
@@ -256,12 +342,16 @@ const AccountsPanel = ({
       <>
         <Button
           variant="contained"
-          onClick={handlePromote}
+          onClick={() => setPendingAction("promote")}
           disabled={!canPromote}
         >
           Promote to board
         </Button>
-        <Button variant="outlined" onClick={handleDemote} disabled={!canDemote}>
+        <Button
+          variant="outlined"
+          onClick={() => setPendingAction("demote")}
+          disabled={!canDemote}
+        >
           Demote to resident
         </Button>
       </>
@@ -288,7 +378,7 @@ const AccountsPanel = ({
         <Button
           variant="outlined"
           color="warning"
-          onClick={handleArchive}
+          onClick={() => setPendingAction("archive")}
           disabled={!canArchive}
         >
           Archive login
@@ -317,7 +407,7 @@ const AccountsPanel = ({
       {renderIntro()}
       <TextField
         label={searchLabel}
-        placeholder="Email, role, or label"
+        placeholder="Email, role, label, or house"
         value={memberSearch}
         onChange={(event) => setMemberSearch(event.target.value)}
         size="small"
@@ -325,6 +415,7 @@ const AccountsPanel = ({
       />
       {renderMemberList()}
       {renderActions()}
+      {renderConfirm()}
     </MemberPanel>
   )
 }

@@ -18,13 +18,23 @@ export const householdService = {
   addAssessment: async (householdId, body) => {
     await requestJson(`/api/households/${householdId}/assessments`, { method: 'POST', body });
   },
-  voidAssessment: async (householdId, assessmentId) => {
+  voidAssessment: async (householdId, assessmentId, reason) => {
     await requestJson(`/api/households/${householdId}/assessments/${assessmentId}/void`, {
       method: 'POST',
+      body: { reason },
     });
   },
   recordPayment: async (householdId, body) => {
     await requestJson(`/api/households/${householdId}/payments`, { method: 'POST', body });
+  },
+  voidPayment: async (householdId, paymentId, reason) => {
+    await requestJson(`/api/households/${householdId}/payments/${paymentId}/void`, {
+      method: 'POST',
+      body: { reason },
+    });
+  },
+  remove: async (householdId) => {
+    await requestJson(`/api/households/${householdId}/remove`, { method: 'POST' });
   },
   rotateLink: async (householdId) => {
     return requestJson(`/api/households/${householdId}/rotate-link`, { method: 'POST' });

@@ -16,6 +16,15 @@ export const BoardGate = ({ children, presidentOnly }) => {
   }
   const allowedBoard = user && (user.role === 'board' || user.role === 'president');
   const allowed = presidentOnly ? user && user.role === 'president' : allowedBoard;
+  if (!allowed && user) {
+    return (
+      <PageMain>
+        <Typography>
+          This page is for the board. <NextLink href="/account">See your own dues</NextLink> instead.
+        </Typography>
+      </PageMain>
+    );
+  }
   if (!allowed) {
     return (
       <PageMain>

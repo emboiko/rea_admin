@@ -1,39 +1,51 @@
 import { Household } from '@/server/models/Household';
 import { Payment } from '@/server/models/Payment';
 import { HttpError } from '@/server/lib/http';
+import { requirePositiveMoney } from '@/server/lib/validation';
 import { getAppUrl } from '@/server/lib/appUrl';
+import { formatMailingAddress } from '@/shared/address';
 import { createSecretToken } from '@/server/lib/tokens';
-import { sumCents } from '@/shared/money';
-import { allocateOldestFirst } from '@/shared/money';
+import { allocateCollected, applyReturnedChange, formatCents, sumCents } from '@/shared/money';
 import {
-  loadFinancialRecords,
-  markCoveredAssessments,
-  openFeesFromAssessments,
+  loadOpenFees,
+  lockHouseholdLedger,
+  refreshAssessmentStatuses,
 } from '@/server/lib/ledger/balances';
 import { stripeAdapter } from '@/server/services/stripe/stripeAdapter';
 import { applySession, sessionOption, withTransaction } from '@/server/lib/withTransaction';
 import { toPublicHousehold } from '@/server/lib/households/households';
 
-const loadOpenFees = async (householdId) => {
-  const records = await loadFinancialRecords([householdId]);
-  const assessments = records.assessmentsByHousehold.get(String(householdId)) || [];
-  const payments = records.paymentsByHousehold.get(String(householdId)) || [];
-  return openFeesFromAssessments(assessments, payments);
-};
+const MINIMUM_ONLINE_CENTS = 100;
 
-export const startCheckout = async (householdId) => {
-  if (!stripeAdapter.isConfigured()) {
-    throw new HttpError(503, 'Card payments are not configured yet.');
+export const startCheckout = async (householdId, input = {}) => {
+  if (!stripeAdapter.canTakePayments()) {
+    throw new HttpError(503, 'This site does not take online payments. Please pay by check.');
   }
   const openFees = await loadOpenFees(householdId);
   if (openFees.length === 0) {
     throw new HttpError(400, 'Nothing is due right now.');
   }
-  const amountCents = sumCents(openFees.map((fee) => fee.remainingCents));
+  const clearing = await Payment.findOne({ householdId, status: 'pending' }).lean();
+  if (clearing) {
+    throw new HttpError(409, 'A payment for this house is still clearing.');
+  }
+  const balanceCents = sumCents(openFees.map((fee) => fee.remainingCents));
+  let amountCents = balanceCents;
+  if (input.amount !== undefined) {
+    amountCents = requirePositiveMoney(input.amount);
+    if (amountCents > balanceCents) {
+      throw new HttpError(400, `That is more than the house owes. The most you can pay is ${formatCents(balanceCents)}.`);
+    }
+  }
+  if (amountCents < MINIMUM_ONLINE_CENTS) {
+    throw new HttpError(400, 'The smallest online payment is $1.00.');
+  }
   const receiptSecret = createSecretToken();
+  const household = await Household.findById(householdId).lean();
   const session = await stripeAdapter.createCheckoutSession({
     amountCents,
     householdId,
+    mailingAddress: formatMailingAddress(household.streetAddress, household.lotNumber),
     receiptSecret,
     appUrl: getAppUrl(),
   });
@@ -133,32 +145,90 @@ const applyCheckoutResult = async (event, nextStatus) => {
     }
     if (nextStatus === 'failed') {
       current.status = 'failed';
-      current.failureReason = 'The card payment did not go through.';
+      current.failureReason = 'The payment did not go through.';
       await current.save(sessionOption(dbSession));
       return;
     }
-    const openFees = await loadOpenFees(current.householdId);
-    const openTotal = sumCents(openFees.map((fee) => fee.remainingCents));
-    if (checkoutSession.amount_total !== openTotal) {
-      current.status = 'failed';
-      current.failureReason = 'The paid amount did not match the dues on the statement.';
-      await current.save(sessionOption(dbSession));
-      return;
-    }
-    const planned = allocateOldestFirst(openFees, openTotal);
-    current.allocations = planned.map((allocation) => ({
+    // The money has already been taken, so it is always recorded. Any extra is kept on the payment for the board to refund.
+    await lockHouseholdLedger(current.householdId, dbSession);
+    const openFees = await loadOpenFees(current.householdId, dbSession);
+    const planned = allocateCollected(openFees, current.amountCents);
+    current.allocations = planned.allocations.map((allocation) => ({
       assessmentId: allocation.id,
       amountCents: allocation.amountCents,
     }));
+    current.unappliedCents = planned.unappliedCents;
     current.status = 'succeeded';
     current.paidAt = new Date();
     await current.save(sessionOption(dbSession));
-    await markCoveredAssessments(current.allocations, openFees, dbSession);
+    await refreshAssessmentStatuses(current.householdId, dbSession);
     await rememberPayerEmail(checkoutSession, current.householdId, dbSession);
   });
 };
 
+const RETURNED_MONEY_EVENTS = [
+  'charge.refunded',
+  'refund.updated',
+  'refund.failed',
+  'charge.dispute.created',
+  'charge.dispute.funds_withdrawn',
+  'charge.dispute.funds_reinstated',
+  'charge.dispute.closed',
+];
+
+const applyReturnedMoney = async (event) => {
+  const paymentIntentId = paymentIntentIdFrom(event.data.object);
+  if (!paymentIntentId) {
+    return;
+  }
+  const known = await Payment.findOne({ stripePaymentIntentId: paymentIntentId }).lean();
+  if (!known) {
+    // The same Stripe account may take payments that have nothing to do with this app.
+    return;
+  }
+  await withTransaction(async (dbSession) => {
+    await lockHouseholdLedger(known.householdId, dbSession);
+    const payment = await applySession(Payment.findById(known._id), dbSession);
+    if (payment.status !== 'succeeded') {
+      return;
+    }
+    const { refundedCents, disputedCents } = await stripeAdapter.getReturnedCents(paymentIntentId);
+    // A refund and a bank reversal can overlap, but one payment can only reopen as much as it paid.
+    const returnedCents = Math.min(refundedCents + disputedCents, payment.amountCents);
+    const previousReturnedCents = Math.min(
+      (payment.refundedCents || 0) + (payment.disputedCents || 0),
+      payment.amountCents,
+    );
+    const next = applyReturnedChange({
+      allocations: payment.allocations.map((allocation) => ({
+        id: String(allocation.assessmentId),
+        amountCents: allocation.amountCents,
+      })),
+      unappliedCents: payment.unappliedCents || 0,
+      previousReturnedCents,
+      returnedCents,
+      openFees: await loadOpenFees(payment.householdId, dbSession),
+    });
+    payment.allocations = next.allocations.map((allocation) => ({
+      assessmentId: allocation.id,
+      amountCents: allocation.amountCents,
+    }));
+    payment.unappliedCents = next.unappliedCents;
+    if (refundedCents !== payment.refundedCents || disputedCents !== payment.disputedCents) {
+      payment.returns.push({ at: new Date(), refundedCents, disputedCents });
+    }
+    payment.refundedCents = refundedCents;
+    payment.disputedCents = disputedCents;
+    await payment.save(sessionOption(dbSession));
+    await refreshAssessmentStatuses(payment.householdId, dbSession);
+  });
+};
+
 export const applyStripeEvent = async (event) => {
+  if (RETURNED_MONEY_EVENTS.includes(event.type)) {
+    await applyReturnedMoney(event);
+    return;
+  }
   if (event.type === 'checkout.session.async_payment_failed') {
     await applyCheckoutResult(event, 'failed');
     return;
@@ -196,6 +266,9 @@ export const getReceipt = async (receiptSecret) => {
   return {
     status: payment.status,
     amountCents: payment.amountCents,
+    unappliedCents: payment.unappliedCents || 0,
+    refundedCents: payment.refundedCents || 0,
+    disputedCents: payment.disputedCents || 0,
     paidAt: payment.paidAt ? new Date(payment.paidAt).toISOString() : null,
     failureReason: payment.failureReason || '',
     household: householdView,

@@ -20,12 +20,20 @@ export const ReceiptPage = ({ receiptSecret }) => {
       address = receipt.household.mailingAddress;
     }
     if (receipt.status === 'pending') {
-      return <Typography>The card payment for {address} is still being confirmed. This page will update.</Typography>;
+      return <Typography>The payment for {address} is still being confirmed. A bank payment can take a few business days. You do not need to pay again.</Typography>;
     }
     if (receipt.status === 'failed') {
       return (
         <Typography>
           The payment for {address} was not applied. {receipt.failureReason}
+        </Typography>
+      );
+    }
+    let extra = null;
+    if (receipt.unappliedCents > 0) {
+      extra = (
+        <Typography>
+          {formatCents(receipt.unappliedCents)} of that was more than the house owed. The board can see it and can refund it.
         </Typography>
       );
     }
@@ -37,6 +45,10 @@ export const ReceiptPage = ({ receiptSecret }) => {
         <Typography>
           {formatCents(receipt.amountCents)} was recorded for {address}.
         </Typography>
+        {extra}
+        {receipt.refundedCents + receipt.disputedCents > 0 ? (
+          <Typography>Some or all of this payment has since been returned. Open your statement to see what is owed now.</Typography>
+        ) : null}
       </>
     );
   };

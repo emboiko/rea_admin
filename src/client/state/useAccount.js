@@ -26,14 +26,25 @@ export const useAccount = () => {
     load();
   }, [reload]);
 
-  const pay = async () => {
+  const pay = async (amount) => {
     setErrorMessage('');
     try {
-      return await accountService.startCheckout();
+      return await accountService.startCheckout(amount);
     } catch (error) {
       setErrorMessage(error.message);
     }
   };
 
-  return { statement, isLoading, errorMessage, pay };
+  const removeHouse = async () => {
+    setErrorMessage('');
+    try {
+      await accountService.removeHouse();
+      return true;
+    } catch (error) {
+      setErrorMessage(error.message);
+      return false;
+    }
+  };
+
+  return { statement, isLoading, errorMessage, pay, removeHouse };
 };

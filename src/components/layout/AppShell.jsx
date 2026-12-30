@@ -1,5 +1,6 @@
 "use client"
 
+import Alert from "@mui/material/Alert"
 import AppBar from "@mui/material/AppBar"
 import Button from "@mui/material/Button"
 import Toolbar from "@mui/material/Toolbar"
@@ -12,7 +13,8 @@ import { ThemeModeToggle } from "@/components/theme/ThemeModeToggle"
 const NavRow = styled("div")(({ theme }) => ({
   display: "flex",
   alignItems: "center",
-  gap: theme.spacing(2),
+  gap: theme.spacing(1, 2),
+  padding: theme.spacing(1, 0),
   flexWrap: "wrap",
   width: "100%",
 }))
@@ -42,6 +44,11 @@ const hasLedgerAccess = (user) => {
 
 export const AppShell = ({ children }) => {
   const router = useRouter()
+  const isPracticeSite = process.env.NEXT_PUBLIC_PRACTICE_SITE === "on"
+  let siteNotice = process.env.NEXT_PUBLIC_SITE_NOTICE || ""
+  if (isPracticeSite && !siteNotice) {
+    siteNotice = "Practice site. The houses, names, and amounts are made up."
+  }
   const { user, isReady, signOut } = useSession()
 
   const handleSignOut = async () => {
@@ -59,6 +66,9 @@ export const AppShell = ({ children }) => {
         <NavLink href="/board/annual">Annual dues</NavLink>
         <NavLink href="/board/bills">Print bills</NavLink>
         <NavLink href="/board/members">Members</NavLink>
+        {isPracticeSite ? (
+          <NavLink href="/board/suggestions">Suggestions</NavLink>
+        ) : null}
       </>
     )
   }
@@ -98,6 +108,11 @@ export const AppShell = ({ children }) => {
           </NavRow>
         </Toolbar>
       </AppBar>
+      {siteNotice ? (
+        <Alert severity="warning" className="app-bar">
+          {siteNotice}
+        </Alert>
+      ) : null}
       {children}
     </>
   )

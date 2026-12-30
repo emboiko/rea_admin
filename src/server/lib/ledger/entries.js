@@ -5,22 +5,25 @@ import { requireLedgerAccess } from '@/server/lib/auth/guards';
 import { requireActiveHousehold } from '@/server/lib/households/households';
 import {
   optionalText,
+  requireObjectId,
   requirePositiveMoney,
+  requireText,
   requireYear,
 } from '@/server/lib/validation';
+import { DateInputError, parsePaidOn } from '@/shared/dates';
 import { allocateOldestFirst } from '@/shared/money';
 import {
-  loadFinancialRecords,
-  markCoveredAssessments,
-  openFeesFromAssessments,
+  loadOpenFees,
+  lockHouseholdLedger,
   paidCentsForAssessment,
+  refreshAssessmentStatuses,
 } from '@/server/lib/ledger/balances';
-import { sessionOption, withTransaction } from '@/server/lib/withTransaction';
+import { applySession, sessionOption, withTransaction } from '@/server/lib/withTransaction';
 
 const MANUAL_METHODS = ['check', 'cash', 'other'];
 
 export const addHistoricalAssessment = async (householdId, input) => {
-  await requireLedgerAccess();
+  const actor = await requireLedgerAccess();
   const household = await requireActiveHousehold(householdId);
   const year = requireYear(input.year);
   const amountCents = requirePositiveMoney(input.amount);
@@ -32,6 +35,7 @@ export const addHistoricalAssessment = async (householdId, input) => {
     householdId: household._id,
     year,
     kind: 'annual',
+    status: { $ne: 'void' },
   });
   if (existing) {
     throw new HttpError(409, 'That house already has annual dues for that year.');
@@ -43,34 +47,57 @@ export const addHistoricalAssessment = async (householdId, input) => {
     description,
     amountCents,
     status: 'open',
+    createdByUserId: actor._id,
   });
   return { year, amountCents };
 };
 
-export const voidAssessment = async (householdId, assessmentId) => {
-  await requireLedgerAccess();
+export const voidAssessment = async (householdId, assessmentId, input) => {
+  const actor = await requireLedgerAccess();
   const household = await requireActiveHousehold(householdId);
-  const assessment = await Assessment.findOne({
-    _id: assessmentId,
-    householdId: household._id,
+  const id = requireObjectId(assessmentId, 'dues record');
+  const reason = requireText(input.reason, 'reason', 200);
+  return withTransaction(async (session) => {
+    await lockHouseholdLedger(household._id, session);
+    const assessment = await applySession(
+      Assessment.findOne({ _id: id, householdId: household._id }),
+      session,
+    );
+    if (!assessment) {
+      throw new HttpError(404, 'That dues record was not found.');
+    }
+    if (assessment.status === 'void') {
+      throw new HttpError(409, 'Those dues are already void.');
+    }
+    const payments = await applySession(
+      Payment.find({ householdId: household._id, status: 'succeeded' }),
+      session,
+    ).lean();
+    const paidCents = paidCentsForAssessment(payments, assessment._id);
+    if (paidCents > 0) {
+      throw new HttpError(409, 'Dues with a recorded payment cannot be voided. Cancel the payment first.');
+    }
+    assessment.status = 'void';
+    assessment.voidedAt = new Date();
+    assessment.voidedByUserId = actor._id;
+    assessment.voidReason = reason;
+    await assessment.save(sessionOption(session));
+    return { id: String(assessment._id), status: assessment.status };
   });
-  if (!assessment) {
-    throw new HttpError(404, 'That dues record was not found.');
+};
+
+const readPaidOn = (value) => {
+  if (typeof value !== 'string' || !value) {
+    return new Date();
   }
-  if (assessment.status === 'void') {
-    throw new HttpError(409, 'Those dues are already void.');
+  try {
+    return parsePaidOn(value, new Date());
+  } catch (error) {
+    if (error instanceof DateInputError) {
+      throw new HttpError(400, error.message);
+    }
+    throw error;
   }
-  const payments = await Payment.find({
-    householdId: household._id,
-    status: 'succeeded',
-  }).lean();
-  const paidCents = paidCentsForAssessment(payments, assessment._id);
-  if (paidCents > 0) {
-    throw new HttpError(409, 'Dues with a recorded payment cannot be voided.');
-  }
-  assessment.status = 'void';
-  await assessment.save();
-  return { id: String(assessment._id), status: assessment.status };
 };
 
 export const recordManualPayment = async (householdId, input) => {
@@ -81,26 +108,22 @@ export const recordManualPayment = async (householdId, input) => {
   }
   const amountCents = requirePositiveMoney(input.amount);
   const checkNumber = optionalText(input.checkNumber, 40);
-  let paidAt = new Date();
-  if (typeof input.paidOn === 'string' && input.paidOn) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.paidOn)) {
-      throw new HttpError(400, 'Enter the date as YYYY-MM-DD.');
-    }
-    paidAt = new Date(`${input.paidOn}T12:00:00.000Z`);
-    if (Number.isNaN(paidAt.getTime())) {
-      throw new HttpError(400, 'Enter a real date.');
-    }
-  }
-  const records = await loadFinancialRecords([household._id]);
-  const assessments = records.assessmentsByHousehold.get(String(household._id)) || [];
-  const payments = records.paymentsByHousehold.get(String(household._id)) || [];
-  const openFees = openFeesFromAssessments(assessments, payments);
-  const allocations = allocateOldestFirst(openFees, amountCents);
-  const storedAllocations = allocations.map((allocation) => ({
-    assessmentId: allocation.id,
-    amountCents: allocation.amountCents,
-  }));
+  const paidAt = readPaidOn(input.paidOn);
+  // The form sends the same requestId again when one entry is submitted twice.
+  const requestId = optionalText(input.requestId, 64) || undefined;
   await withTransaction(async (session) => {
+    await lockHouseholdLedger(household._id, session);
+    if (requestId) {
+      const existing = await applySession(Payment.findOne({ requestId }), session).lean();
+      if (existing) {
+        return;
+      }
+    }
+    const openFees = await loadOpenFees(household._id, session);
+    const allocations = allocateOldestFirst(openFees, amountCents).map((allocation) => ({
+      assessmentId: allocation.id,
+      amountCents: allocation.amountCents,
+    }));
     await Payment.create(
       [
         {
@@ -108,15 +131,46 @@ export const recordManualPayment = async (householdId, input) => {
           amountCents,
           method: input.method,
           status: 'succeeded',
-          allocations: storedAllocations,
+          allocations,
           checkNumber,
+          requestId,
           recordedByUserId: actor._id,
           paidAt,
         },
       ],
       sessionOption(session),
     );
-    await markCoveredAssessments(storedAllocations, openFees, session);
+    await refreshAssessmentStatuses(household._id, session);
   });
   return { amountCents };
+};
+
+export const voidManualPayment = async (householdId, paymentId, input) => {
+  const actor = await requireLedgerAccess();
+  const household = await requireActiveHousehold(householdId);
+  const id = requireObjectId(paymentId, 'payment');
+  const reason = requireText(input.reason, 'reason', 200);
+  return withTransaction(async (session) => {
+    await lockHouseholdLedger(household._id, session);
+    const payment = await applySession(
+      Payment.findOne({ _id: id, householdId: household._id }),
+      session,
+    );
+    if (!payment) {
+      throw new HttpError(404, 'That payment was not found.');
+    }
+    if (payment.method === 'stripe') {
+      throw new HttpError(409, 'Online payments are refunded in Stripe. This page updates by itself afterward.');
+    }
+    if (payment.status !== 'succeeded') {
+      throw new HttpError(409, 'That payment is already cancelled.');
+    }
+    payment.status = 'voided';
+    payment.voidedAt = new Date();
+    payment.voidedByUserId = actor._id;
+    payment.voidReason = reason;
+    await payment.save(sessionOption(session));
+    await refreshAssessmentStatuses(household._id, session);
+    return { id: String(payment._id), status: payment.status };
+  });
 };

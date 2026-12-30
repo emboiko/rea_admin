@@ -6,7 +6,7 @@ import {
   clearLoginFailures,
   recordLoginFailure,
 } from '@/server/lib/auth/loginAttempts';
-import { clearSessionCookie, writeSessionCookie } from '@/server/lib/auth/session';
+import { clearSessionCookie, clearStatementCookie, writeSessionCookie } from '@/server/lib/auth/session';
 import { readCurrentUser, toPublicUser } from '@/server/lib/auth/guards';
 import { normalizeEmail } from '@/server/lib/validation';
 
@@ -31,6 +31,8 @@ export const login = async ({ email, password }) => {
 
 export const logout = async () => {
   await clearSessionCookie();
+  // The next person at this computer must not land on the house this one was looking at.
+  await clearStatementCookie();
 };
 
 export const currentSession = async () => {
