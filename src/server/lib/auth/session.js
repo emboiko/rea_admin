@@ -82,6 +82,11 @@ export const clearSessionCookie = async () => {
   cookieStore.delete(SESSION_COOKIE);
 };
 
+export const clearStatementCookie = async () => {
+  const cookieStore = await cookies();
+  cookieStore.delete(STATEMENT_COOKIE);
+};
+
 export const writeStatementCookie = async (household) => {
   const token = await signPayload(
     {

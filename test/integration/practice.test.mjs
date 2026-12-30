@@ -66,6 +66,23 @@ test('practice site', async (t) => {
     assert.equal((await startOver(visitor, 'START OVER')).status, 403);
   });
 
+  await t.test('members link to their houses, and signing out forgets the opened letter', async () => {
+    const { id, mailingAddress } = fresh[1];
+    const { payUrl } = (await board('GET', `/api/households/${id}`)).data;
+    const resident = makeClient();
+    await resident('POST', '/api/statements/session', { payToken: payUrl.split('/pay/')[1] });
+    const email = `member-${Date.now()}@example.com`;
+    assert.equal((await resident('POST', '/api/statements/account', { email, password: 'long enough' })).status, 200);
+    const { members } = (await board('GET', '/api/members')).data;
+    const member = members.find((item) => item.email === email);
+    assert.equal(member.householdId, id);
+    assert.equal(member.houseAddress, mailingAddress);
+    assert.equal(members.find((item) => item.role === 'president').houseAddress, '');
+    assert.equal((await resident('GET', '/api/statements/current')).status, 200);
+    await resident('DELETE', '/api/session');
+    assert.equal((await resident('GET', '/api/statements/current')).status, 401);
+  });
+
   await t.test('suggestions keep every answer', async () => {
     assert.equal((await makeClient()('GET', '/api/suggestions')).status, 401);
     assert.equal((await board('POST', '/api/suggestions', { text: ' ', fromName: 'A' })).status, 400);

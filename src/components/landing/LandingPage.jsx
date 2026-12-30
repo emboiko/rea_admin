@@ -4,6 +4,7 @@ import Button from "@mui/material/Button"
 import NextLink from "next/link"
 import Typography from "@mui/material/Typography"
 import { styled } from "@mui/material/styles"
+import { useSession } from "@/client/state/SessionProvider"
 
 const Hero = styled("section")(({ theme }) => ({
   position: "relative",
@@ -75,7 +76,20 @@ const PayButton = styled(Button)({
   zIndex: 1,
 })
 
+// A signed-in person goes to their own page, never to a letter that was opened earlier in this browser.
+const startingPoint = (user) => {
+  if (user && user.householdId) {
+    return { href: "/account", label: "See what you owe" }
+  }
+  if (user && user.role !== "resident") {
+    return { href: "/board", label: "Open the ledger" }
+  }
+  return { href: "/pay", label: "See what you owe" }
+}
+
 export const LandingPage = () => {
+  const { user } = useSession()
+  const { href, label } = startingPoint(user)
   return (
     <Hero>
       <HeroPhoto aria-hidden="true" />
@@ -85,11 +99,11 @@ export const LandingPage = () => {
       </HeroTitle>
       <PayButton
         component={NextLink}
-        href="/pay"
+        href={href}
         variant="contained"
         size="large"
       >
-        See what you owe
+        {label}
       </PayButton>
     </Hero>
   )
