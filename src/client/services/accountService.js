@@ -8,4 +8,7 @@ export const accountService = {
   startCheckout: async (amount) => {
     return requestJson('/api/account/checkout', { method: 'POST', body: { amount } });
   },
+  removeHouse: async () => {
+    await requestJson('/api/account/house', { method: 'DELETE' });
+  },
 };

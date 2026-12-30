@@ -8,7 +8,7 @@ Each house gets a letter with a private link and a QR code. Whoever has the lett
 
 The letter is private. Anyone who has it can see that house's balance. Do not post the link, and do not leave a saved copy of the whole printout where other people can take it.
 
-They can optionally create a login from that page so they can come back without the letter. Nobody has to have a login. A board member who opens a letter while signed in can tie that house to their own login, but only for the home they live in. The site has no page where someone types an address to look up a neighbor.
+They can optionally create a login from that page so they can come back without the letter. Nobody has to have a login. A board member who opens a letter while signed in can tie that house to their own login, but only for the home they live in. Remove this house from my login, on the Your dues page, undoes it. The site has no page where someone types an address to look up a neighbor.
 
 If they lose the link, the home page has a See what you owe button where they can type the code from the letter. If they lost the letter too, print them a new one from the house screen.
 

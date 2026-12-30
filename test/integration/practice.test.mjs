@@ -83,6 +83,24 @@ test('practice site', async (t) => {
     assert.equal((await resident('GET', '/api/statements/current')).status, 401);
   });
 
+  await t.test('a board member can take a wrong house off their login, and a homeowner cannot', async () => {
+    const { id, totalOwedCents } = fresh[2];
+    const { payUrl } = (await board('GET', `/api/households/${id}`)).data;
+    const payToken = payUrl.split('/pay/')[1];
+    assert.equal((await board('DELETE', '/api/account/house')).status, 409);
+    await board('POST', '/api/statements/session', { payToken });
+    assert.equal((await board('POST', '/api/statements/link')).status, 200);
+    assert.equal((await board('DELETE', '/api/account/house')).status, 200);
+    assert.equal((await board('GET', '/api/account')).status, 404);
+    assert.equal((await ledger()).find((row) => row.id === id).totalOwedCents, totalOwedCents);
+    const resident = makeClient();
+    await resident('POST', '/api/statements/session', { payToken });
+    const account = { email: `owner-${Date.now()}@example.com`, password: 'long enough' };
+    assert.equal((await resident('POST', '/api/statements/account', account)).status, 200);
+    assert.equal((await resident('DELETE', '/api/account/house')).status, 403);
+    assert.equal((await makeClient()('DELETE', '/api/account/house')).status, 401);
+  });
+
   await t.test('suggestions keep every answer', async () => {
     assert.equal((await makeClient()('GET', '/api/suggestions')).status, 401);
     assert.equal((await board('POST', '/api/suggestions', { text: ' ', fromName: 'A' })).status, 400);

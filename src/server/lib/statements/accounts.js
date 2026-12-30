@@ -3,7 +3,7 @@ import { User } from '@/server/models/User';
 import { HttpError } from '@/server/lib/http';
 import { hashPassword } from '@/server/lib/auth/passwords';
 import { writeSessionCookie } from '@/server/lib/auth/session';
-import { requireUser, toPublicUser } from '@/server/lib/auth/guards';
+import { requireLedgerAccess, requireUser, toPublicUser } from '@/server/lib/auth/guards';
 import { normalizeEmail, requirePassword } from '@/server/lib/validation';
 import { readStatementHousehold, buildStatement } from '@/server/lib/statements/statements';
 
@@ -50,6 +50,17 @@ export const linkHouseholdToLogin = async () => {
     throw new HttpError(409, 'This house already has a login.');
   }
   user.householdId = household._id;
+  await user.save();
+  return toPublicUser(user);
+};
+
+// Board only. A homeowner's login exists because of the house, so the board archives that login instead.
+export const unlinkHouseholdFromLogin = async () => {
+  const user = await requireLedgerAccess();
+  if (!user.householdId) {
+    throw new HttpError(409, 'Your login has no house.');
+  }
+  user.householdId = undefined;
   await user.save();
   return toPublicUser(user);
 };
