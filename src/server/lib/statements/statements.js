@@ -32,7 +32,7 @@ const buildStatement = async (household) => {
         return new Date(rightPayment.paidAt || 0) - new Date(leftPayment.paidAt || 0);
       }),
     hasActiveLogin: Boolean(activeLogin),
-    stripeConfigured: stripeAdapter.isConfigured(),
+    takesOnlinePayments: stripeAdapter.canTakePayments(),
     paymentMethods: stripeAdapter.paymentMethods(),
   };
 };

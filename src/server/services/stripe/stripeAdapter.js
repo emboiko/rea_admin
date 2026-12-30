@@ -1,5 +1,5 @@
 import Stripe from 'stripe';
-import { parsePaymentMethods } from '@/shared/onlinePayments';
+import { isOnlinePaymentOn, parsePaymentMethods } from '@/shared/onlinePayments';
 import { HttpError } from '@/server/lib/http';
 
 // A form left open holds an old total. Stripe allows 30 minutes to 24 hours.
@@ -18,8 +18,10 @@ const getStripe = () => {
 };
 
 export const stripeAdapter = {
-  isConfigured: () => {
-    return Boolean(process.env.STRIPE_SECRET_KEY && process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY);
+  // Only new payments stop when this is off. The webhook still records money Stripe already has.
+  canTakePayments: () => {
+    return isOnlinePaymentOn(process.env.ONLINE_PAYMENTS)
+      && Boolean(process.env.STRIPE_SECRET_KEY && process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY);
   },
   paymentMethods: () => {
     return parsePaymentMethods(process.env.STRIPE_PAYMENT_METHODS);

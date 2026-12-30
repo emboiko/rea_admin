@@ -6,11 +6,13 @@ import { HttpError } from '@/server/lib/http';
 import { requireLedgerAccess } from '@/server/lib/auth/guards';
 import { getAppUrl } from '@/server/lib/appUrl';
 import { formatMailingAddress } from '@/shared/address';
+import { CHECK_ADDRESS, CHECK_PAYEE } from '@/shared/association';
 import { formatCents } from '@/shared/money';
 import { splitPayUrl } from '@/shared/payLink';
 import { requireActiveHousehold } from '@/server/lib/households/households';
 import { loadFinancialRecords, summarizeHousehold } from '@/server/lib/ledger/balances';
 import { billableYears, currentCalendarYear, requireBillableYear } from '@/server/lib/validation';
+import { stripeAdapter } from '@/server/services/stripe/stripeAdapter';
 import { emailAdapter } from '@/server/services/email/emailAdapter';
 
 // Stops before a serverless host would cut the request off. The button then offers to send the rest.
@@ -24,13 +26,21 @@ const messageFor = ({ mailingAddress, totalOwedCents, payUrl, year }) => {
     `Annual dues for ${year} are ready for ${mailingAddress}.`,
     `Amount currently due, including any older unpaid dues: ${formatCents(totalOwedCents)}.`,
     '',
-    `Pay online: ${payUrl}`,
   ];
+  const linkLines = [payUrl];
   if (payParts.code) {
-    lines.push(`Code, if you are typing it: ${payParts.code}`);
+    linkLines.push(`Code, if you are typing it: ${payParts.code}`);
+  }
+  const checkSteps = `mail a check made out to ${CHECK_PAYEE} to ${CHECK_ADDRESS}. Write ${mailingAddress} on the check.`;
+  if (stripeAdapter.canTakePayments()) {
+    lines.push('Pay online:', ...linkLines, '');
+    lines.push(`Or ${checkSteps}`);
+  } else {
+    lines.push(`To pay, ${checkSteps}`);
+    lines.push('', 'See your balance and past payments:', ...linkLines);
   }
   lines.push('');
-  lines.push('This link is private to your house. Anyone with it can see the balance and pay.');
+  lines.push('This link is private to your house. Anyone with it can see the balance.');
   return lines.join('\n');
 };
 

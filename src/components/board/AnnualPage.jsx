@@ -250,7 +250,9 @@ const AnnualForm = ({
     }
     return (
       <Typography color="text.secondary">
-        No house that owes money has an email on file.
+        {status.isEmailLimited
+          ? "No house that owes money has an approved email address."
+          : "No house that owes money has an email on file."}
       </Typography>
     )
   }
@@ -356,7 +358,7 @@ const AnnualForm = ({
       <ConfirmDialog
         open={openDialog === "email"}
         title={`Email ${houses(status.emailWaitingCount)}?`}
-        body="Each house gets its balance and its private pay link. No house is emailed twice for the same year."
+        body="Each house gets its balance and its private link. No house is emailed twice for the same year."
         confirmLabel="Send emails"
         isBusy={isBusy}
         onConfirm={() => run(sendEmail)}

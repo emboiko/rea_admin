@@ -39,7 +39,7 @@ export const StatementPage = ({ payToken }) => {
     return (
       <FormStack onSubmit={handleOpenCode}>
         <Typography variant="h4" component="h1">
-          Pay your dues
+          See what you owe
         </Typography>
         <Typography>
           Type the code from your letter. It is three groups of four, like k7mp-q2n8-xrw4. Capitals and dashes do not matter.

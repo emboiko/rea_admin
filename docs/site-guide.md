@@ -4,13 +4,13 @@ This is for presidents, secretaries, and other board members. It does not cover 
 
 ## What homeowners do
 
-Each house gets a letter with a private link and a QR code. Whoever has the letter can open it, see every unpaid year, and pay all of it or part of it online. They do not need an account. The address is short enough to type, in groups such as `k7mp-q2n8-xrw4`. Capital letters are fine, and a zero still works if someone types the letter O.
+Each house gets a letter with a private link and a QR code. Whoever has the letter can open it, see every unpaid year, past payments, and where to mail a check. They do not need an account. The address is short enough to type, in groups such as `k7mp-q2n8-xrw4`. Capital letters are fine, and a zero still works if someone types the letter O.
 
-The letter is private. Anyone who has it can see that house's balance and pay it. Do not post the link, and do not leave a saved copy of the whole printout where other people can take it.
+The letter is private. Anyone who has it can see that house's balance. Do not post the link, and do not leave a saved copy of the whole printout where other people can take it.
 
-They can optionally create a login from that page so they can come back without the letter. Paying does not require the login. The site has no page where someone types an address to look up a neighbor.
+They can optionally create a login from that page so they can come back without the letter. Nobody has to have a login. The site has no page where someone types an address to look up a neighbor.
 
-If they lose the link, the home page has a Pay your dues button where they can type the code. After an online payment, they get a receipt page. The board also sees the payment on the house.
+If they lose the link, the home page has a See what you owe button where they can type the code from the letter. If they lost the letter too, print them a new one from the house screen.
 
 ## Who can do what
 
@@ -46,13 +46,13 @@ The Annual dues page walks through this in three steps. From November on, pick t
 
 To print, press Print once. That is a single printer job for every house, in address order. Each house starts on its own page. A house with many unpaid years uses extra pages, and the next house still starts on a fresh page. Take the stack, fold, and put them in envelopes.
 
-Online payment stays off until the association's Stripe account is connected. Checks can be recorded either way.
+Payment is by check. Card and bank payments are built but switched off. Whoever maintains the site can switch them on when the association wants them.
 
 ## Checks
 
 On the house screen, record the amount, check or cash, the check number, and the date. The amount cannot be more than what the house currently owes. It pays the oldest open year first.
 
-If an online payment comes in for more than the house owes, for example because two people in the house both paid, the payment is still recorded and the house screen shows how much to refund from Stripe.
+If online payments are ever switched on and one comes in for more than the house owes, for example because two people in the house both paid, the payment is still recorded and the house screen shows how much to refund from Stripe.
 
 If a payment was entered wrong, or a check bounced, press Cancel payment under it and give a reason. The dues it covered are owed again. The entry stays in the list with your name, so the history is complete. Then record the right payment.
 
@@ -60,7 +60,7 @@ Refund an online payment in Stripe, not here. The house page updates by itself. 
 
 ## Who owes the most
 
-The ledger lists houses with the largest balances first, with how many years are open and the oldest year. Download CSV for a spreadsheet. That file does not contain pay links.
+The ledger lists houses with the largest balances first, with how many years are open and the oldest year. Download CSV for a spreadsheet. That file does not contain private links.
 
 Each house has an Account history page to print. It lists every charge, payment, and correction, with dates and who entered them.
 
@@ -72,9 +72,15 @@ Use Forgot your password on the sign-in page. A link comes by email and works fo
 
 1. If that person is the president, transfer the presidency first. The site will not archive the president's login until you do.
 2. Archive the old login. On Members, switch the accounts list to Archived. Unarchive puts that same email, password, and role back, unless that email or that house already has another active login.
-3. Replace the pay link. The old letter stops working.
+3. Replace the private link. The old letter stops working.
 4. Update the occupant name and billing email.
 5. Print a new letter for the new owner. Old payments stay on the house.
+
+## The practice site
+
+The practice site has 100 made-up houses, so press anything. House numbers start at 501 so nobody mistakes one for a real neighbor.
+
+Use the Suggestions page there to write down anything that is wrong, missing, or confusing. The board can answer each one Yes, No, or Done. Old answers stay, so you can see when a decision changed. The president can press Start over on the same page to get fresh houses.
 
 ## What this site does not do yet
 

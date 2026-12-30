@@ -1,16 +1,9 @@
 import { Household } from '@/server/models/Household';
 import { formatCentsPlain } from '@/shared/money';
+import { csvCell } from '@/shared/csv';
 import { requireLedgerAccess } from '@/server/lib/auth/guards';
 import { formatMailingAddress } from '@/shared/address';
 import { loadFinancialRecords, summarizeHousehold } from '@/server/lib/ledger/balances';
-
-const csvCell = (value) => {
-  const text = value === null || value === undefined ? '' : String(value);
-  if (text.includes(',') || text.includes('"') || text.includes('\n')) {
-    return `"${text.replaceAll('"', '""')}"`;
-  }
-  return text;
-};
 
 export const getLedger = async () => {
   await requireLedgerAccess();
